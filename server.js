@@ -307,7 +307,7 @@ function startGame(isOnline, room, name) {
   gameEl.style.display = 'block';
   resize();
   online = !!isOnline;
-  needPhone = online;
+  needPhone = false;
   roomCode = room || '';
   hp = MAX_HP; enemyHp = MAX_HP; scoreA = 0; scoreB = 0;
   zoomLevel = 1; weaponIdx = 0; dead = false; reloading = false; lastShot = 0;
