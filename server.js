@@ -1,0 +1,608 @@
+// Real Wars - single file: game page + multiplayer server
+const http = require('http');
+const { WebSocketServer } = require('ws');
+
+const MAX_HP = 500;
+const MIN_PLAYERS = 2;
+const MAX_PLAYERS = 10;
+const RESPAWN_MS = 3000;
+const PORT = process.env.PORT || 3000;
+
+const HTML = `<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='UTF-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no'>
+<title>Real Wars</title>
+<script src='https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js'></script>
+<script src='https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js'></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #05080f; font-family: Arial, sans-serif; color: #fff; touch-action: none; }
+  #menu { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: radial-gradient(circle at 50% 30%, #12294a, #05080f 70%); z-index: 10; }
+  #menu h1 { font-size: 44px; letter-spacing: 6px; color: #00e5ff; text-shadow: 0 0 20px #00e5ff; }
+  #menu .sub { color: #ff9a2e; letter-spacing: 4px; margin-bottom: 24px; }
+  .btn { width: 260px; padding: 14px; margin: 8px; border: 2px solid #00e5ff; border-radius: 10px; background: rgba(0,229,255,0.1); color: #fff; font-size: 18px; text-align: center; }
+  .btn.primary { background: #00e5ff; color: #001018; font-weight: bold; box-shadow: 0 0 20px #00e5ff; }
+  #game { position: fixed; inset: 0; display: none; z-index: 5; }
+  #cam { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; transform-origin: center; }
+  #canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  #flash { position: absolute; inset: 0; background: rgba(255,0,0,0.35); opacity: 0; pointer-events: none; transition: opacity 0.3s; }
+  #score { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; font-size: 22px; font-weight: bold; }
+  #score div { padding: 4px 18px; border: 2px solid #fff; background: rgba(0,0,0,0.5); border-radius: 6px; }
+  #hpWrap { position: absolute; bottom: 28px; left: 50%; transform: translateX(-50%); width: 200px; text-align: center; font-size: 14px; }
+  #hpBar { width: 100%; height: 16px; border: 2px solid #fff; background: rgba(0,0,0,0.5); border-radius: 4px; overflow: hidden; margin-top: 3px; }
+  #hpFill { height: 100%; width: 100%; background: #3dff6b; transition: width 0.2s; }
+  #joy { position: absolute; left: 30px; bottom: 30px; width: 130px; height: 130px; border: 3px solid rgba(255,255,255,0.7); border-radius: 50%; background: rgba(255,255,255,0.1); }
+  #stick { position: absolute; left: 40px; top: 40px; width: 50px; height: 50px; border-radius: 50%; background: rgba(0,229,255,0.8); }
+  #fire { position: absolute; right: 40px; bottom: 30px; width: 100px; height: 100px; border: 3px solid #fff; border-radius: 50%; background: rgba(255,59,59,0.35); display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: bold; }
+  #zoom { position: absolute; right: 60px; bottom: 150px; width: 56px; height: 56px; border: 3px solid #fff; border-radius: 50%; background: rgba(255,255,255,0.15); display: flex; align-items: center; justify-content: center; font-size: 30px; }
+  #zoomLabel { position: absolute; right: 56px; bottom: 126px; width: 64px; text-align: center; font-size: 12px; }
+  #reload { position: absolute; right: 175px; bottom: 112px; width: 54px; height: 54px; border: 3px solid #3dff6b; border-radius: 50%; background: rgba(61,255,107,0.15); display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: bold; }
+  #weapon { position: absolute; right: 170px; bottom: 40px; padding: 10px 14px; border: 2px solid #ff9a2e; border-radius: 10px; background: rgba(0,0,0,0.55); font-size: 14px; font-weight: bold; text-align: center; }
+  #weapon small { display: block; font-weight: normal; font-size: 11px; color: #ccc; }
+  #cross { position: absolute; left: 50%; top: 50%; width: 36px; height: 36px; margin: -18px 0 0 -18px; border: 3px solid #fff; border-radius: 50%; pointer-events: none; }
+  #cross::after { content: ''; position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: currentColor; }
+  #cross.locked { border-color: #ff2a2a; color: #ff2a2a; box-shadow: 0 0 14px #ff2a2a; }
+  #back { position: absolute; top: 8px; left: 8px; padding: 6px 12px; border: 2px solid #fff; border-radius: 6px; background: rgba(0,0,0,0.5); font-size: 14px; }
+  #status { position: absolute; top: 44px; left: 8px; padding: 3px 8px; border-radius: 6px; background: rgba(0,0,0,0.5); font-size: 12px; color: #ffd400; }
+  #aiStatus { position: absolute; top: 44px; right: 10px; font-size: 12px; padding: 3px 8px; border-radius: 6px; background: rgba(0,0,0,0.5); color: #ffd400; }
+  #targetBtn { position: absolute; top: 52px; left: 50%; transform: translateX(-50%); padding: 4px 12px; border: 2px solid #ff9a2e; border-radius: 6px; background: rgba(0,0,0,0.55); font-size: 13px; font-weight: bold; display: none; }
+  #board { position: absolute; top: 72px; right: 10px; font-size: 11px; background: rgba(0,0,0,0.45); border-radius: 6px; padding: 4px 6px; display: none; pointer-events: none; }
+  #board div.me { color: #3dff6b; }
+  #feed { position: absolute; top: 92px; width: 100%; text-align: center; font-size: 14px; font-weight: bold; color: #ffd400; text-shadow: 0 0 6px #000; pointer-events: none; }
+  #msg { position: absolute; top: 40%; width: 100%; text-align: center; font-size: 30px; font-weight: bold; color: #ffd400; display: none; text-shadow: 0 0 10px #000; }
+  #hitInfo { position: absolute; top: 120px; width: 100%; text-align: center; font-size: 20px; font-weight: bold; color: #ff2a2a; opacity: 0; text-shadow: 0 0 6px #000; }
+</style>
+</head>
+<body>
+
+<div id='menu'>
+  <h1>REAL WARS</h1>
+  <div class='sub'>AR BATTLE</div>
+  <div class='btn primary' id='btnMulti'>MULTIPLAYER</div>
+  <div class='btn' id='btnTest'>PRACTICE</div>
+</div>
+
+<div id='game'>
+  <video id='cam' autoplay playsinline muted></video>
+  <canvas id='canvas'></canvas>
+  <div id='flash'></div>
+  <div id='score'><div id='scoreA'>0 K</div><span>VS</span><div id='scoreB'>0 D</div></div>
+  <div id='cross'></div>
+  <div id='back'>BACK</div>
+  <div id='status'></div>
+  <div id='aiStatus'>LOADING AI...</div>
+  <div id='targetBtn'>NO TARGET</div>
+  <div id='board'></div>
+  <div id='feed'></div>
+  <div id='msg'></div>
+  <div id='hitInfo'></div>
+  <div id='hpWrap'><span id='hpText'>500 HP</span><div id='hpBar'><div id='hpFill'></div></div></div>
+  <div id='joy'><div id='stick'></div></div>
+  <div id='weapon'><span id='wName'>PISTOL</span><small id='wDmg'></small></div>
+  <div id='reload'>RELOAD</div>
+  <div id='fire'>FIRE</div>
+  <div id='zoom'>+</div>
+  <div id='zoomLabel'>ZOOM</div>
+</div>
+
+<script>
+// ---------- SETTINGS ----------
+const WEAPONS = [
+  { name: 'PISTOL', dmg: 25,  delay: 400,  mag: 12, reload: 1200, f: 520 },
+  { name: 'AK-47',  dmg: 50,  delay: 150,  mag: 30, reload: 2000, f: 200 },
+  { name: 'M416',   dmg: 40,  delay: 110,  mag: 30, reload: 1900, f: 260 },
+  { name: 'SCAR',   dmg: 40,  delay: 120,  mag: 30, reload: 2000, f: 240 },
+  { name: 'SNIPER', dmg: 200, delay: 1200, mag: 5,  reload: 2500, f: 140 }
+];
+const MAX_HP = 500;
+const MIN_PLAYERS = 2, MAX_PLAYERS = 10;
+const MODEL_BASE = 'lite_mobilenet_v2';
+const MIN_SCORE = 0.45;
+const CROSS_TOL = 14;
+const GRACE = 250;
+const HEAD_RATIO = 0.2, HEAD_MULT = 2;
+const MIN_PHONE_SCORE = 0.3;
+const PHONE_RATIO_MIN = 1.3, PHONE_RATIO_MAX = 2.4;
+
+const menu = document.getElementById('menu');
+const gameEl = document.getElementById('game');
+const cam = document.getElementById('cam');
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const cross = document.getElementById('cross');
+const msg = document.getElementById('msg');
+const hitInfo = document.getElementById('hitInfo');
+const aiStatus = document.getElementById('aiStatus');
+const statusEl = document.getElementById('status');
+const flashEl = document.getElementById('flash');
+const targetBtn = document.getElementById('targetBtn');
+const board = document.getElementById('board');
+const feed = document.getElementById('feed');
+
+let running = false, online = false, dead = false, reloading = false, needPhone = false;
+let hp = MAX_HP, enemyHp = MAX_HP, scoreA = 0, scoreB = 0;
+let zoomLevel = 1, weaponIdx = 0;
+let ammo = WEAPONS.map(w => w.mag);
+let stream = null, model = null, detecting = false;
+let persons = [], phones = [], target = null, lastTarget = null, lastLock = 0;
+let tracers = [], lastShot = 0, firing = false;
+let ws = null, myId = null, players = [], targetId = null, roomCode = '';
+let reloadTimer = null, msgTimer = null, feedTimer = null;
+
+function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+window.addEventListener('resize', resize);
+resize();
+
+// ---------- SOUND ----------
+let actx = null;
+function initAudio() {
+  try { if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); } catch (e) {}
+}
+function beep(freq, dur, type, vol, slide) {
+  if (!actx) return;
+  const t = actx.currentTime;
+  const o = actx.createOscillator(), g = actx.createGain();
+  o.type = type || 'square';
+  o.frequency.setValueAtTime(freq, t);
+  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t + dur);
+  g.gain.setValueAtTime(vol || 0.15, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g); g.connect(actx.destination);
+  o.start(t); o.stop(t + dur);
+}
+function sfxShot(w) { beep(w.f, 0.12, 'sawtooth', 0.18, -w.f * 0.7); }
+function sfxHit() { beep(900, 0.08, 'square', 0.15); }
+function sfxHead() { beep(1300, 0.12, 'square', 0.18); }
+function sfxKill() { beep(600, 0.12, 'square', 0.18); setTimeout(() => beep(900, 0.18, 'square', 0.18), 120); }
+function sfxHurt() { beep(160, 0.25, 'sawtooth', 0.25, -80); }
+function sfxReload() { beep(300, 0.06, 'square', 0.12); setTimeout(() => beep(450, 0.06, 'square', 0.12), 250); }
+
+// ---------- AI MODEL ----------
+async function loadModel() {
+  if (model) { aiStatus.textContent = 'AI READY'; aiStatus.style.color = '#3dff6b'; return; }
+  try {
+    await tf.ready();
+    model = await cocoSsd.load({ base: MODEL_BASE });
+    aiStatus.textContent = 'AI READY';
+    aiStatus.style.color = '#3dff6b';
+  } catch (e) {
+    aiStatus.textContent = 'AI ERROR';
+    aiStatus.style.color = '#ff3b3b';
+  }
+}
+
+// ---------- CAMERA ----------
+async function startCamera() {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+    cam.srcObject = stream;
+  } catch (e) { alert('ক্যামেরা চালু হয়নি। অনুমতি দিন।'); }
+}
+function stopCamera() { if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } }
+
+// ---------- MULTIPLAYER ----------
+function setStatus(t) { statusEl.textContent = t; }
+function updateStatus() {
+  if (!online) { setStatus('PRACTICE'); return; }
+  const n = players.length;
+  if (n < MIN_PLAYERS) setStatus('WAITING FOR PLAYERS (' + n + '/' + MIN_PLAYERS + ')');
+  else setStatus('ROOM ' + roomCode + ' | ' + n + '/' + MAX_PLAYERS);
+}
+function connect(room, name) {
+  const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host;
+  setStatus('CONNECTING...');
+  ws = new WebSocket(url);
+  ws.onopen = () => ws.send(JSON.stringify({ t: 'join', room: room, name: name }));
+  ws.onmessage = ev => { try { handleMsg(JSON.parse(ev.data)); } catch (e) {} };
+  ws.onclose = () => { if (running && online) setStatus('DISCONNECTED'); };
+  ws.onerror = () => setStatus('SERVER ERROR');
+}
+function enemies() { return players.filter(p => p.id !== myId); }
+function refreshTargetBtn() {
+  const t = enemies().find(p => p.id === targetId);
+  targetBtn.textContent = t ? 'TARGET: ' + t.name : 'NO TARGET';
+}
+function pickTarget() {
+  const en = enemies();
+  const cur = en.find(p => p.id === targetId);
+  if (!(cur && cur.hp > 0)) {
+    const alive = en.find(p => p.hp > 0);
+    targetId = alive ? alive.id : (en[0] ? en[0].id : null);
+  }
+  refreshTargetBtn();
+}
+function cycleTarget() {
+  const en = enemies().filter(p => p.hp > 0);
+  if (!en.length) return;
+  const i = en.findIndex(p => p.id === targetId);
+  targetId = en[(i + 1) % en.length].id;
+  refreshTargetBtn();
+}
+targetBtn.addEventListener('touchstart', e => { e.preventDefault(); cycleTarget(); }, { passive: false });
+
+function renderBoard() {
+  board.textContent = '';
+  if (!online) { board.style.display = 'none'; return; }
+  board.style.display = 'block';
+  players.slice().sort((a, b) => b.score - a.score).forEach(p => {
+    const d = document.createElement('div');
+    d.textContent = p.name + '  ' + p.score + '/' + p.deaths + '  ' + Math.max(0, p.hp) + 'hp';
+    if (p.id === myId) d.className = 'me';
+    board.appendChild(d);
+  });
+}
+function showFeed(text) {
+  feed.textContent = text;
+  clearTimeout(feedTimer);
+  feedTimer = setTimeout(() => { feed.textContent = ''; }, 2500);
+}
+function handleMsg(m) {
+  if (m.t === 'joined') {
+    myId = m.id;
+  } else if (m.t === 'error') {
+    alert(m.msg);
+    endGame();
+  } else if (m.t === 'state') {
+    players = m.players;
+    const me = players.find(p => p.id === myId);
+    if (me) {
+      hp = me.hp; scoreA = me.score; scoreB = me.deaths;
+      if (me.hp <= 0) dead = true;
+      else if (dead) { dead = false; flashMsg('RESPAWNED', 1000); }
+    }
+    pickTarget();
+    renderBoard();
+    updateStatus();
+    updateHud();
+  } else if (m.t === 'hit') {
+    if (m.to === myId) {
+      flashHurt(); sfxHurt();
+      if (navigator.vibrate) navigator.vibrate(120);
+      if (m.kill) { dead = true; flashMsg('YOU DIED', 3000); }
+    }
+    if (m.kill) {
+      showFeed(m.fromName + ' killed ' + m.toName);
+      if (m.from === myId) { sfxKill(); flashMsg('KILL!', 1200); }
+    }
+  }
+}
+
+// ---------- GAME START / END ----------
+function startGame(isOnline, room, name) {
+  initAudio();
+  menu.style.display = 'none';
+  gameEl.style.display = 'block';
+  online = !!isOnline;
+  needPhone = online;
+  roomCode = room || '';
+  hp = MAX_HP; enemyHp = MAX_HP; scoreA = 0; scoreB = 0;
+  zoomLevel = 1; weaponIdx = 0; dead = false; reloading = false; lastShot = 0;
+  ammo = WEAPONS.map(w => w.mag);
+  myId = null; players = []; targetId = null;
+  cam.style.transform = 'scale(1)';
+  tracers = []; persons = []; phones = []; target = null; lastTarget = null;
+  msg.style.display = 'none';
+  feed.textContent = '';
+  targetBtn.style.display = online ? 'block' : 'none';
+  refreshTargetBtn();
+  renderBoard();
+  updateStatus();
+  updateWeaponUI(); updateHud();
+  startCamera(); loadModel();
+  if (online) connect(room, name);
+  running = true;
+  requestAnimationFrame(loop);
+  detectLoop();
+}
+function endGame() {
+  running = false;
+  clearTimeout(reloadTimer);
+  if (ws) { ws.onclose = null; ws.close(); ws = null; }
+  online = false;
+  stopCamera();
+  gameEl.style.display = 'none';
+  menu.style.display = 'flex';
+}
+document.getElementById('btnMulti').onclick = () => {
+  if (location.protocol === 'file:') { alert('সার্ভারের লিংক থেকে গেম খুলুন, ফাইল হিসেবে নয়।'); return; }
+  const room = prompt('Room code লিখুন (সবাই একই code দেবেন):', 'ROOM1');
+  if (!room) return;
+  const name = prompt('আপনার নাম:', 'Player') || 'Player';
+  startGame(true, room.trim().toUpperCase().slice(0, 12), name);
+};
+document.getElementById('btnTest').onclick = () => startGame(false);
+document.getElementById('back').onclick = endGame;
+
+// ---------- HUD ----------
+function updateHud() {
+  document.getElementById('scoreA').textContent = scoreA + ' K';
+  document.getElementById('scoreB').textContent = scoreB + ' D';
+  document.getElementById('hpText').textContent = Math.max(0, hp) + ' HP';
+  const pct = Math.max(0, hp) / MAX_HP * 100;
+  const fill = document.getElementById('hpFill');
+  fill.style.width = pct + '%';
+  fill.style.background = pct > 50 ? '#3dff6b' : (pct > 25 ? '#ffc933' : '#ff3b3b');
+}
+function updateWeaponUI() {
+  const w = WEAPONS[weaponIdx];
+  document.getElementById('wName').textContent = w.name;
+  document.getElementById('wDmg').textContent = w.dmg + ' dmg | ' + (reloading ? 'RELOADING' : ammo[weaponIdx] + '/' + w.mag);
+}
+function flashMsg(text, ms) {
+  msg.textContent = text;
+  msg.style.display = 'block';
+  clearTimeout(msgTimer);
+  msgTimer = setTimeout(() => { msg.style.display = 'none'; }, ms);
+}
+function flashHurt() {
+  flashEl.style.opacity = 1;
+  setTimeout(() => { flashEl.style.opacity = 0; }, 150);
+}
+function showHit(text) {
+  hitInfo.textContent = text;
+  hitInfo.style.opacity = 1;
+  setTimeout(() => { hitInfo.style.opacity = 0; }, 400);
+}
+
+// ---------- WEAPON / RELOAD ----------
+document.getElementById('weapon').addEventListener('touchstart', e => {
+  e.preventDefault();
+  clearTimeout(reloadTimer);
+  reloading = false;
+  weaponIdx = (weaponIdx + 1) % WEAPONS.length;
+  updateWeaponUI();
+}, { passive: false });
+
+function startReload() {
+  if (reloading || dead) return;
+  const w = WEAPONS[weaponIdx];
+  if (ammo[weaponIdx] >= w.mag) return;
+  reloading = true;
+  sfxReload();
+  updateWeaponUI();
+  const idx = weaponIdx;
+  reloadTimer = setTimeout(() => {
+    ammo[idx] = WEAPONS[idx].mag;
+    reloading = false;
+    updateWeaponUI();
+  }, w.reload);
+}
+document.getElementById('reload').addEventListener('touchstart', e => { e.preventDefault(); startReload(); }, { passive: false });
+
+// ---------- JOYSTICK ----------
+const joy = document.getElementById('joy');
+const stick = document.getElementById('stick');
+let joyId = null;
+function moveStick(t) {
+  const r = joy.getBoundingClientRect();
+  let dx = t.clientX - (r.left + r.width / 2);
+  let dy = t.clientY - (r.top + r.height / 2);
+  const max = 40, d = Math.hypot(dx, dy);
+  if (d > max) { dx = dx / d * max; dy = dy / d * max; }
+  stick.style.left = (40 + dx) + 'px';
+  stick.style.top = (40 + dy) + 'px';
+}
+function resetStick() { stick.style.left = '40px'; stick.style.top = '40px'; joyId = null; }
+joy.addEventListener('touchstart', e => { e.preventDefault(); const t = e.changedTouches[0]; joyId = t.identifier; moveStick(t); }, { passive: false });
+joy.addEventListener('touchmove', e => { e.preventDefault(); for (const t of e.changedTouches) if (t.identifier === joyId) moveStick(t); }, { passive: false });
+joy.addEventListener('touchend', () => resetStick());
+
+// ---------- ZOOM ----------
+function currentScale() { return 1 + (zoomLevel - 1) * 0.5; }
+document.getElementById('zoom').addEventListener('touchstart', e => {
+  e.preventDefault();
+  zoomLevel = zoomLevel >= 3 ? 1 : zoomLevel + 1;
+  cam.style.transform = 'scale(' + currentScale() + ')';
+}, { passive: false });
+
+// ---------- DETECTION ----------
+async function detectLoop() {
+  while (running) {
+    if (model && cam.videoWidth && !detecting) {
+      detecting = true;
+      try {
+        const preds = await model.detect(cam, 20, 0.2);
+        persons = preds.filter(p => p.class === 'person' && p.score >= MIN_SCORE);
+        phones = preds.filter(p => {
+          if (p.class !== 'cell phone' || p.score < MIN_PHONE_SCORE) return false;
+          const r = p.bbox[2] / p.bbox[3];
+          return r >= PHONE_RATIO_MIN && r <= PHONE_RATIO_MAX;
+        });
+      } catch (e) { persons = []; phones = []; }
+      detecting = false;
+    }
+    await new Promise(r => setTimeout(r, 40));
+  }
+}
+function hasPhone(p) {
+  const x = p.bbox[0], y = p.bbox[1], w = p.bbox[2], h = p.bbox[3];
+  return phones.some(ph => {
+    const px = ph.bbox[0] + ph.bbox[2] / 2;
+    const py = ph.bbox[1] + ph.bbox[3] / 2;
+    return px >= x - w * 0.2 && px <= x + w * 1.2 && py >= y - h * 0.1 && py <= y + h * 1.1;
+  });
+}
+function checkPerson() {
+  if (!cam.videoWidth || !persons.length) return null;
+  if (needPhone && !phones.length) return null;
+  const vw = cam.videoWidth, vh = cam.videoHeight;
+  const total = Math.max(window.innerWidth / vw, window.innerHeight / vh) * currentScale();
+  const tol = CROSS_TOL / total;
+  const cx = vw / 2, cy = vh / 2;
+  let best = null;
+  for (const p of persons) {
+    if (needPhone && !hasPhone(p)) continue;
+    const x = p.bbox[0], y = p.bbox[1], w = p.bbox[2], h = p.bbox[3];
+    if (cx >= x - tol && cx <= x + w + tol && cy >= y - tol && cy <= y + h + tol) {
+      if (!best || p.score > best.score) best = p;
+    }
+  }
+  if (!best) return null;
+  const head = cy < best.bbox[1] + best.bbox[3] * HEAD_RATIO;
+  return { head: head };
+}
+
+// ---------- FIRE ----------
+const fireBtn = document.getElementById('fire');
+fireBtn.addEventListener('touchstart', e => { e.preventDefault(); initAudio(); firing = true; }, { passive: false });
+fireBtn.addEventListener('touchend', () => { firing = false; });
+fireBtn.addEventListener('touchcancel', () => { firing = false; });
+
+function shoot(time) {
+  if (dead || reloading) return;
+  const w = WEAPONS[weaponIdx];
+  if (time - lastShot < w.delay) return;
+  if (ammo[weaponIdx] <= 0) { startReload(); return; }
+  lastShot = time;
+  ammo[weaponIdx] -= 1;
+  tracers.push({ life: 6 });
+  sfxShot(w);
+  updateWeaponUI();
+
+  if (target) {
+    const head = target.head;
+    const dmg = w.dmg * (head ? HEAD_MULT : 1);
+    if (online) {
+      if (targetId && players.length >= MIN_PLAYERS && ws && ws.readyState === 1) {
+        showHit((head ? 'HEADSHOT ' : '') + '-' + dmg);
+        if (head) sfxHead(); else sfxHit();
+        ws.send(JSON.stringify({ t: 'hit', to: targetId, dmg: dmg, head: head }));
+      }
+    } else {
+      showHit((head ? 'HEADSHOT ' : '') + '-' + dmg);
+      if (head) sfxHead(); else sfxHit();
+      enemyHp -= dmg;
+      if (enemyHp <= 0) {
+        scoreA += 1;
+        enemyHp = MAX_HP;
+        sfxKill();
+        flashMsg('KILL!', 1200);
+      }
+      updateHud();
+    }
+  }
+  if (ammo[weaponIdx] <= 0) startReload();
+}
+
+// ---------- MAIN LOOP ----------
+function loop(time) {
+  if (!running) return;
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+
+  const t = checkPerson();
+  if (t) { lastLock = time; lastTarget = t; }
+  target = t || (time - lastLock < GRACE ? lastTarget : null);
+  cross.classList.toggle('locked', !!target);
+
+  if (firing) shoot(time);
+
+  if (tracers.length) {
+    ctx.strokeStyle = target ? '#ff2a2a' : '#00e5ff';
+    ctx.lineWidth = 4;
+    ctx.shadowColor = ctx.strokeStyle;
+    ctx.shadowBlur = 15;
+    ctx.beginPath();
+    ctx.moveTo(W - 140, H - 80);
+    ctx.lineTo(W / 2, H / 2);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    tracers.forEach(x => x.life--);
+    tracers = tracers.filter(x => x.life > 0);
+  }
+  requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>`;
+
+// ---------- SERVER ----------
+const server = http.createServer((req, res) => {
+  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+  res.end(HTML);
+});
+
+const wss = new WebSocketServer({ server });
+const rooms = new Map();   // room code -> Map(id -> player)
+let nextId = 1;
+
+function send(ws, obj) { if (ws.readyState === 1) ws.send(JSON.stringify(obj)); }
+function broadcast(room, obj) { for (const p of room.values()) send(p.ws, obj); }
+function pushState(room) {
+  const players = [...room.values()].map(p => ({ id: p.id, name: p.name, hp: p.hp, score: p.score, deaths: p.deaths }));
+  broadcast(room, { t: 'state', players });
+}
+
+wss.on('connection', ws => {
+  const me = { id: nextId++, ws, name: 'Player', hp: MAX_HP, score: 0, deaths: 0, dead: false, code: null, lastHit: 0 };
+  ws.isAlive = true;
+  ws.on('pong', () => { ws.isAlive = true; });
+
+  ws.on('message', raw => {
+    let m;
+    try { m = JSON.parse(raw); } catch (e) { return; }
+
+    if (m.t === 'join') {
+      if (me.code) return;
+      const code = String(m.room || '').trim().toUpperCase().slice(0, 12);
+      if (!code) return send(ws, { t: 'error', msg: 'Room code lagbe' });
+      let room = rooms.get(code);
+      if (!room) { room = new Map(); rooms.set(code, room); }
+      if (room.size >= MAX_PLAYERS) return send(ws, { t: 'error', msg: 'Room full (max 10). Onno code din.' });
+      me.name = String(m.name || 'Player').slice(0, 12);
+      me.code = code;
+      room.set(me.id, me);
+      send(ws, { t: 'joined', id: me.id });
+      pushState(room);
+    }
+
+    else if (m.t === 'hit') {
+      const room = rooms.get(me.code);
+      if (!room || me.dead || room.size < MIN_PLAYERS) return;
+      const now = Date.now();
+      if (now - me.lastHit < 80) return;
+      me.lastHit = now;
+      const dmg = Math.min(Math.max(Number(m.dmg) || 0, 0), 400);
+      const target = room.get(Number(m.to));
+      if (!target || target.id === me.id || target.dead || !dmg) return;
+
+      target.hp -= dmg;
+      let kill = false;
+      if (target.hp <= 0) {
+        target.hp = 0;
+        target.dead = true;
+        target.deaths += 1;
+        me.score += 1;
+        kill = true;
+        setTimeout(() => {
+          if (rooms.get(me.code) !== room || !room.has(target.id)) return;
+          target.hp = MAX_HP;
+          target.dead = false;
+          pushState(room);
+        }, RESPAWN_MS);
+      }
+      broadcast(room, { t: 'hit', from: me.id, to: target.id, dmg, head: !!m.head, kill, fromName: me.name, toName: target.name });
+      pushState(room);
+    }
+  });
+
+  ws.on('close', () => {
+    const room = rooms.get(me.code);
+    if (!room) return;
+    room.delete(me.id);
+    if (room.size === 0) rooms.delete(me.code);
+    else pushState(room);
+  });
+});
+
+setInterval(() => {
+  wss.clients.forEach(ws => {
+    if (!ws.isAlive) return ws.terminate();
+    ws.isAlive = false;
+    ws.ping();
+  });
+}, 25000);
+
+server.listen(PORT, () => console.log('Real Wars server running on port ' + PORT));
