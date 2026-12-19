@@ -18,13 +18,15 @@ const HTML = `<!DOCTYPE html>
 <script src='https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js'></script>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
-  html, body { width: 100%; height: 100%; overflow: hidden; background: #05080f; font-family: Arial, sans-serif; color: #fff; touch-action: none; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font-family: Arial, sans-serif; color: #fff; touch-action: none; }
   #menu { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: radial-gradient(circle at 50% 30%, #12294a, #05080f 70%); z-index: 10; }
   #menu h1 { font-size: 44px; letter-spacing: 6px; color: #00e5ff; text-shadow: 0 0 20px #00e5ff; }
   #menu .sub { color: #ff9a2e; letter-spacing: 4px; margin-bottom: 24px; }
   .btn { width: 260px; padding: 14px; margin: 8px; border: 2px solid #00e5ff; border-radius: 10px; background: rgba(0,229,255,0.1); color: #fff; font-size: 18px; text-align: center; }
   .btn.primary { background: #00e5ff; color: #001018; font-weight: bold; box-shadow: 0 0 20px #00e5ff; }
-  #game { position: fixed; inset: 0; display: none; z-index: 5; }
+  #rotate { position: fixed; inset: 0; z-index: 50; background: #05080f; display: none; align-items: center; justify-content: center; text-align: center; font-size: 22px; padding: 24px; color: #ffd400; }
+  @media (orientation: portrait) { body.playing #rotate { display: flex; } }
+  #game { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 100vw; height: 56.25vw; display: none; z-index: 5; overflow: hidden; background: #000; }
   #cam { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; transform-origin: center; }
   #canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   #flash { position: absolute; inset: 0; background: rgba(255,0,0,0.35); opacity: 0; pointer-events: none; transition: opacity 0.3s; }
@@ -48,7 +50,7 @@ const HTML = `<!DOCTYPE html>
   #status { position: absolute; top: 44px; left: 8px; padding: 3px 8px; border-radius: 6px; background: rgba(0,0,0,0.5); font-size: 12px; color: #ffd400; }
   #aiStatus { position: absolute; top: 44px; right: 10px; font-size: 12px; padding: 3px 8px; border-radius: 6px; background: rgba(0,0,0,0.5); color: #ffd400; }
   #targetBtn { position: absolute; top: 52px; left: 50%; transform: translateX(-50%); padding: 4px 12px; border: 2px solid #ff9a2e; border-radius: 6px; background: rgba(0,0,0,0.55); font-size: 13px; font-weight: bold; display: none; }
-  #board { position: absolute; top: 72px; right: 10px; font-size: 11px; background: rgba(0,0,0,0.45); border-radius: 6px; padding: 4px 6px; display: none; pointer-events: none; }
+  #board { position: absolute; top: 70px; left: 8px; font-size: 10px; line-height: 12px; background: rgba(0,0,0,0.45); border-radius: 6px; padding: 3px 6px; display: none; pointer-events: none; }
   #board div.me { color: #3dff6b; }
   #feed { position: absolute; top: 92px; width: 100%; text-align: center; font-size: 14px; font-weight: bold; color: #ffd400; text-shadow: 0 0 6px #000; pointer-events: none; }
   #msg { position: absolute; top: 40%; width: 100%; text-align: center; font-size: 30px; font-weight: bold; color: #ffd400; display: none; text-shadow: 0 0 10px #000; }
@@ -87,6 +89,8 @@ const HTML = `<!DOCTYPE html>
   <div id='zoomLabel'>ZOOM</div>
 </div>
 
+<div id='rotate'>ফোন আড়াআড়ি (landscape) করে ধরুন</div>
+
 <script>
 // ---------- SETTINGS ----------
 const WEAPONS = [
@@ -99,12 +103,13 @@ const WEAPONS = [
 const MAX_HP = 500;
 const MIN_PLAYERS = 2, MAX_PLAYERS = 10;
 const MODEL_BASE = 'lite_mobilenet_v2';
-const MIN_SCORE = 0.45;
+const MIN_SCORE = 0.4;
 const CROSS_TOL = 14;
-const GRACE = 250;
+const GRACE = 700;
+const HOLD_MS = 500, PHONE_HOLD_MS = 1500;
 const HEAD_RATIO = 0.2, HEAD_MULT = 2;
-const MIN_PHONE_SCORE = 0.3;
-const PHONE_RATIO_MIN = 1.3, PHONE_RATIO_MAX = 2.4;
+const MIN_PHONE_SCORE = 0.15;
+const PHONE_RATIO_MIN = 1.1, PHONE_RATIO_MAX = 3.0;
 
 const menu = document.getElementById('menu');
 const gameEl = document.getElementById('game');
@@ -126,14 +131,38 @@ let hp = MAX_HP, enemyHp = MAX_HP, scoreA = 0, scoreB = 0;
 let zoomLevel = 1, weaponIdx = 0;
 let ammo = WEAPONS.map(w => w.mag);
 let stream = null, model = null, detecting = false;
-let persons = [], phones = [], target = null, lastTarget = null, lastLock = 0;
+let persons = [], phones = [], personsAt = 0, phonesAt = 0;
+let target = null, lastTarget = null, lastLock = 0;
 let tracers = [], lastShot = 0, firing = false;
 let ws = null, myId = null, players = [], targetId = null, roomCode = '';
 let reloadTimer = null, msgTimer = null, feedTimer = null;
 
-function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+// game box is always 16:9, centered
+function resize() {
+  let w = window.innerWidth, h = w * 9 / 16;
+  if (h > window.innerHeight) { h = window.innerHeight; w = h * 16 / 9; }
+  gameEl.style.width = w + 'px';
+  gameEl.style.height = h + 'px';
+  canvas.width = w; canvas.height = h;
+}
 window.addEventListener('resize', resize);
 resize();
+
+function goLandscape() {
+  try {
+    const el = document.documentElement;
+    const p = el.requestFullscreen ? el.requestFullscreen() : (el.webkitRequestFullscreen ? el.webkitRequestFullscreen() : null);
+    Promise.resolve(p).then(() => {
+      if (screen.orientation && screen.orientation.lock) return screen.orientation.lock('landscape');
+    }).catch(() => {});
+  } catch (e) {}
+}
+function leaveLandscape() {
+  try {
+    if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen();
+    if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock();
+  } catch (e) {}
+}
 
 // ---------- SOUND ----------
 let actx = null;
@@ -176,7 +205,7 @@ async function loadModel() {
 // ---------- CAMERA ----------
 async function startCamera() {
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
     cam.srcObject = stream;
   } catch (e) { alert('ক্যামেরা চালু হয়নি। অনুমতি দিন।'); }
 }
@@ -272,8 +301,11 @@ function handleMsg(m) {
 // ---------- GAME START / END ----------
 function startGame(isOnline, room, name) {
   initAudio();
+  goLandscape();
+  document.body.classList.add('playing');
   menu.style.display = 'none';
   gameEl.style.display = 'block';
+  resize();
   online = !!isOnline;
   needPhone = online;
   roomCode = room || '';
@@ -282,7 +314,8 @@ function startGame(isOnline, room, name) {
   ammo = WEAPONS.map(w => w.mag);
   myId = null; players = []; targetId = null;
   cam.style.transform = 'scale(1)';
-  tracers = []; persons = []; phones = []; target = null; lastTarget = null;
+  tracers = []; persons = []; phones = []; personsAt = 0; phonesAt = 0;
+  target = null; lastTarget = null;
   msg.style.display = 'none';
   feed.textContent = '';
   targetBtn.style.display = online ? 'block' : 'none';
@@ -302,6 +335,8 @@ function endGame() {
   if (ws) { ws.onclose = null; ws.close(); ws = null; }
   online = false;
   stopCamera();
+  leaveLandscape();
+  document.body.classList.remove('playing');
   gameEl.style.display = 'none';
   menu.style.display = 'flex';
 }
@@ -403,14 +438,17 @@ async function detectLoop() {
     if (model && cam.videoWidth && !detecting) {
       detecting = true;
       try {
-        const preds = await model.detect(cam, 20, 0.2);
-        persons = preds.filter(p => p.class === 'person' && p.score >= MIN_SCORE);
-        phones = preds.filter(p => {
+        const preds = await model.detect(cam, 20, 0.15);
+        const now = performance.now();
+        const np = preds.filter(p => p.class === 'person' && p.score >= MIN_SCORE);
+        const nph = preds.filter(p => {
           if (p.class !== 'cell phone' || p.score < MIN_PHONE_SCORE) return false;
           const r = p.bbox[2] / p.bbox[3];
           return r >= PHONE_RATIO_MIN && r <= PHONE_RATIO_MAX;
         });
-      } catch (e) { persons = []; phones = []; }
+        if (np.length) { persons = np; personsAt = now; } else if (now - personsAt > HOLD_MS) persons = [];
+        if (nph.length) { phones = nph; phonesAt = now; } else if (now - phonesAt > PHONE_HOLD_MS) phones = [];
+      } catch (e) {}
       detecting = false;
     }
     await new Promise(r => setTimeout(r, 40));
@@ -421,14 +459,14 @@ function hasPhone(p) {
   return phones.some(ph => {
     const px = ph.bbox[0] + ph.bbox[2] / 2;
     const py = ph.bbox[1] + ph.bbox[3] / 2;
-    return px >= x - w * 0.2 && px <= x + w * 1.2 && py >= y - h * 0.1 && py <= y + h * 1.1;
+    return px >= x - w * 0.4 && px <= x + w * 1.4 && py >= y - h * 0.2 && py <= y + h * 1.2;
   });
 }
 function checkPerson() {
   if (!cam.videoWidth || !persons.length) return null;
   if (needPhone && !phones.length) return null;
   const vw = cam.videoWidth, vh = cam.videoHeight;
-  const total = Math.max(window.innerWidth / vw, window.innerHeight / vh) * currentScale();
+  const total = Math.max(canvas.width / vw, canvas.height / vh) * currentScale();
   const tol = CROSS_TOL / total;
   const cx = vw / 2, cy = vh / 2;
   let best = null;
