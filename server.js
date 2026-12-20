@@ -32,7 +32,7 @@ const HTML = `<!DOCTYPE html>
   #flash { position: absolute; inset: 0; background: rgba(255,0,0,0.35); opacity: 0; pointer-events: none; transition: opacity 0.3s; }
   #score { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; font-size: 22px; font-weight: bold; }
   #score div { padding: 4px 18px; border: 2px solid #fff; background: rgba(0,0,0,0.5); border-radius: 6px; }
-  #hpWrap { position: absolute; bottom: 28px; left: 50%; transform: translateX(-50%); width: 200px; text-align: center; font-size: 14px; }
+  #hpWrap { position: absolute; bottom: 28px; left: 180px; width: 170px; text-align: center; font-size: 14px; }
   #hpBar { width: 100%; height: 16px; border: 2px solid #fff; background: rgba(0,0,0,0.5); border-radius: 4px; overflow: hidden; margin-top: 3px; }
   #hpFill { height: 100%; width: 100%; background: #3dff6b; transition: width 0.2s; }
   #joy { position: absolute; left: 30px; bottom: 30px; width: 130px; height: 130px; border: 3px solid rgba(255,255,255,0.7); border-radius: 50%; background: rgba(255,255,255,0.1); }
@@ -40,8 +40,8 @@ const HTML = `<!DOCTYPE html>
   #fire { position: absolute; right: 40px; bottom: 30px; width: 100px; height: 100px; border: 3px solid #fff; border-radius: 50%; background: rgba(255,59,59,0.35); display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: bold; }
   #zoom { position: absolute; right: 60px; bottom: 150px; width: 56px; height: 56px; border: 3px solid #fff; border-radius: 50%; background: rgba(255,255,255,0.15); display: flex; align-items: center; justify-content: center; font-size: 30px; }
   #zoomLabel { position: absolute; right: 56px; bottom: 126px; width: 64px; text-align: center; font-size: 12px; }
-  #reload { position: absolute; right: 175px; bottom: 112px; width: 54px; height: 54px; border: 3px solid #3dff6b; border-radius: 50%; background: rgba(61,255,107,0.15); display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: bold; }
-  #weapon { position: absolute; right: 170px; bottom: 40px; padding: 10px 14px; border: 2px solid #ff9a2e; border-radius: 10px; background: rgba(0,0,0,0.55); font-size: 14px; font-weight: bold; text-align: center; }
+  #reload { position: absolute; right: 150px; bottom: 40px; width: 54px; height: 54px; border: 3px solid #3dff6b; border-radius: 50%; background: rgba(61,255,107,0.15); display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: bold; }
+  #weapon { position: absolute; top: 70px; right: 10px; padding: 8px 12px; border: 2px solid #ff9a2e; border-radius: 10px; background: rgba(0,0,0,0.55); font-size: 14px; font-weight: bold; text-align: center; }
   #weapon small { display: block; font-weight: normal; font-size: 11px; color: #ccc; }
   #cross { position: absolute; left: 50%; top: 50%; width: 36px; height: 36px; margin: -18px 0 0 -18px; border: 3px solid #fff; border-radius: 50%; pointer-events: none; }
   #cross::after { content: ''; position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: currentColor; }
@@ -94,12 +94,19 @@ const HTML = `<!DOCTYPE html>
 <script>
 // ---------- SETTINGS ----------
 const WEAPONS = [
-  { name: 'PISTOL', dmg: 25,  delay: 400,  mag: 12, reload: 1200, f: 520 },
-  { name: 'AK-47',  dmg: 50,  delay: 150,  mag: 30, reload: 2000, f: 200 },
-  { name: 'M416',   dmg: 40,  delay: 110,  mag: 30, reload: 1900, f: 260 },
-  { name: 'SCAR',   dmg: 40,  delay: 120,  mag: 30, reload: 2000, f: 240 },
-  { name: 'SNIPER', dmg: 200, delay: 1200, mag: 5,  reload: 2500, f: 140 }
+  { name: 'PISTOL', dmg: 10, delay: 400,  mag: 12, reload: 1200, f: 520 },
+  { name: 'AK-47',  dmg: 20, delay: 150,  mag: 30, reload: 2000, f: 200 },
+  { name: 'M416',   dmg: 15, delay: 110,  mag: 30, reload: 1900, f: 260 },
+  { name: 'SCAR',   dmg: 15, delay: 120,  mag: 30, reload: 2000, f: 240 },
+  { name: 'SNIPER', dmg: 80, delay: 1200, mag: 5,  reload: 2500, f: 140 }
 ];
+const GUNS = {
+  'PISTOL': { L: 120, w: 26, col: '#3a3f47', scope: 0 },
+  'AK-47':  { L: 230, w: 30, col: '#5a3d26', scope: 0 },
+  'M416':   { L: 235, w: 30, col: '#2f343b', scope: 1 },
+  'SCAR':   { L: 230, w: 32, col: '#8a7a55', scope: 0 },
+  'SNIPER': { L: 290, w: 28, col: '#2b3a2f', scope: 2 }
+};
 const MAX_HP = 500;
 const MIN_PLAYERS = 2, MAX_PLAYERS = 10;
 const MODEL_BASE = 'lite_mobilenet_v2';
@@ -107,7 +114,7 @@ const MIN_SCORE = 0.4;
 const CROSS_TOL = 14;
 const GRACE = 700;
 const HOLD_MS = 500, PHONE_HOLD_MS = 1500;
-const HEAD_RATIO = 0.2, HEAD_MULT = 2;
+const HEAD_RATIO = 0.2, HEAD_MULT = 1.5;
 const MIN_PHONE_SCORE = 0.15;
 const PHONE_RATIO_MIN = 1.1, PHONE_RATIO_MAX = 3.0;
 
@@ -134,6 +141,7 @@ let stream = null, model = null, detecting = false;
 let persons = [], phones = [], personsAt = 0, phonesAt = 0;
 let target = null, lastTarget = null, lastLock = 0;
 let tracers = [], lastShot = 0, firing = false;
+let recoil = 0, flash = 0, gunDip = 0, muzzle = { x: 0, y: 0 };
 let ws = null, myId = null, players = [], targetId = null, roomCode = '';
 let reloadTimer = null, msgTimer = null, feedTimer = null;
 
@@ -187,6 +195,52 @@ function sfxHead() { beep(1300, 0.12, 'square', 0.18); }
 function sfxKill() { beep(600, 0.12, 'square', 0.18); setTimeout(() => beep(900, 0.18, 'square', 0.18), 120); }
 function sfxHurt() { beep(160, 0.25, 'sawtooth', 0.25, -80); }
 function sfxReload() { beep(300, 0.06, 'square', 0.12); setTimeout(() => beep(450, 0.06, 'square', 0.12), 250); }
+
+// ---------- GUN IN HANDS ----------
+function rr(x, y, w, h, r, c) {
+  ctx.fillStyle = c;
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h);
+  ctx.fill();
+}
+function drawGun(W, H) {
+  const g = GUNS[WEAPONS[weaponIdx].name];
+  const s = H / 420;
+  const L = g.L, w = g.w;
+  const ang = -0.3 + recoil * 0.05;
+  const tx = W * 0.62;
+  const ty = H + 30 * s + recoil * 18 * s + gunDip * 110 * s;
+  ctx.save();
+  ctx.translate(tx, ty);
+  ctx.rotate(ang);
+  ctx.scale(s, s);
+  rr(w * 0.2, -L * 0.1, 46, 260, 18, '#2f4f3a');           // right sleeve
+  rr(-w / 2, -L * 0.6, w, L * 0.6, 5, g.col);              // body
+  rr(-w * 0.2, -L, w * 0.4, L * 0.42, 3, '#1b1e23');       // barrel
+  rr(-w * 0.3, -L - 10, w * 0.6, 12, 2, '#0e1013');        // muzzle
+  if (g.scope === 1) rr(-w * 0.25, -L * 0.75, w * 0.5, 14, 4, '#111');
+  if (g.scope === 2) {
+    rr(-w * 0.32, -L * 0.92, w * 0.64, L * 0.5, 8, '#15181c');
+    rr(-w * 0.2, -L * 0.94, w * 0.4, 6, 3, '#4aa3ff');
+  }
+  ctx.save();
+  ctx.translate(-w * 0.9, -L * 0.5);
+  ctx.rotate(0.55);
+  rr(-20, 10, 40, 300, 18, '#2f4f3a');                      // left sleeve
+  ctx.restore();
+  ctx.fillStyle = '#e0ac8a';
+  ctx.beginPath(); ctx.ellipse(w * 0.55, -L * 0.1, 22, 28, 0, 0, 7); ctx.fill();          // right hand
+  ctx.beginPath(); ctx.ellipse(-w * 0.9, -L * 0.5, 24, 20, 0.4, 0, 7); ctx.fill();         // left hand
+  if (flash > 0) {
+    ctx.fillStyle = '#ffd54a';
+    ctx.beginPath(); ctx.arc(0, -L - 14, 26, 0, 7); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(0, -L - 14, 12, 0, 7); ctx.fill();
+  }
+  ctx.restore();
+  muzzle.x = tx + s * (L + 12) * Math.sin(ang);
+  muzzle.y = ty - s * (L + 12) * Math.cos(ang);
+}
 
 // ---------- AI MODEL ----------
 async function loadModel() {
@@ -311,6 +365,7 @@ function startGame(isOnline, room, name) {
   roomCode = room || '';
   hp = MAX_HP; enemyHp = MAX_HP; scoreA = 0; scoreB = 0;
   zoomLevel = 1; weaponIdx = 0; dead = false; reloading = false; lastShot = 0;
+  recoil = 0; flash = 0; gunDip = 0;
   ammo = WEAPONS.map(w => w.mag);
   myId = null; players = []; targetId = null;
   cam.style.transform = 'scale(1)';
@@ -496,12 +551,13 @@ function shoot(time) {
   lastShot = time;
   ammo[weaponIdx] -= 1;
   tracers.push({ life: 6 });
+  recoil = 1; flash = 3;
   sfxShot(w);
   updateWeaponUI();
 
   if (target) {
     const head = target.head;
-    const dmg = w.dmg * (head ? HEAD_MULT : 1);
+    const dmg = Math.round(w.dmg * (head ? HEAD_MULT : 1));
     if (online) {
       if (targetId && players.length >= MIN_PLAYERS && ws && ws.readyState === 1) {
         showHit((head ? 'HEADSHOT ' : '') + '-' + dmg);
@@ -537,13 +593,18 @@ function loop(time) {
 
   if (firing) shoot(time);
 
+  recoil *= 0.82;
+  if (flash > 0) flash--;
+  gunDip += ((reloading ? 1 : 0) - gunDip) * 0.2;
+  drawGun(W, H);
+
   if (tracers.length) {
     ctx.strokeStyle = target ? '#ff2a2a' : '#00e5ff';
     ctx.lineWidth = 4;
     ctx.shadowColor = ctx.strokeStyle;
     ctx.shadowBlur = 15;
     ctx.beginPath();
-    ctx.moveTo(W - 140, H - 80);
+    ctx.moveTo(muzzle.x, muzzle.y);
     ctx.lineTo(W / 2, H / 2);
     ctx.stroke();
     ctx.shadowBlur = 0;
