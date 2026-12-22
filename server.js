@@ -33,7 +33,7 @@ const HTML = `<!DOCTYPE html>
   #flash { position: absolute; inset: 0; background: rgba(255,0,0,0.35); opacity: 0; pointer-events: none; transition: opacity 0.3s; }
   #score { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; font-size: 22px; font-weight: bold; }
   #score div { padding: 4px 18px; border: 2px solid #fff; background: rgba(0,0,0,0.5); border-radius: 6px; }
-  #hpWrap { position: absolute; bottom: 28px; left: 180px; width: 170px; text-align: center; font-size: 14px; }
+  #hpWrap { position: absolute; top: 92px; left: 50%; margin-left: -85px; width: 170px; text-align: center; font-size: 14px; }
   #hpBar { width: 100%; height: 16px; border: 2px solid #fff; background: rgba(0,0,0,0.5); border-radius: 4px; overflow: hidden; margin-top: 3px; }
   #hpFill { height: 100%; width: 100%; background: #3dff6b; transition: width 0.2s; }
   #joy { position: absolute; left: 30px; bottom: 30px; width: 130px; height: 130px; border: 3px solid rgba(255,255,255,0.7); border-radius: 50%; background: rgba(255,255,255,0.1); }
@@ -142,7 +142,7 @@ let stream = null, model = null, detecting = false;
 let persons = [], phones = [], personsAt = 0, phonesAt = 0;
 let target = null, lastTarget = null, lastLock = 0;
 let tracers = [], lastShot = 0, firing = false;
-let recoil = 0, flash = 0, gunDip = 0, muzzle = { x: 0, y: 0 };
+let recoil = 0, flash = 0, gunDip = 0, reloadStart = 0, muzzle = { x: 0, y: 0 };
 let ws = null, myId = null, players = [], targetId = null, roomCode = '';
 let reloadTimer = null, msgTimer = null, feedTimer = null;
 
@@ -293,85 +293,155 @@ function scopeTube(x, y, len) {
   box(x - 22, y - 13, 26, 28, shade(y - 13, 28, '#111', '#4b5563', '#050608'));
   box(x + len - 4, y - 11, 22, 24, '#15181c'); box(x + len * 0.45, y - 17, 14, 10, '#222');
 }
-const GUN_ART = {
-  'PISTOL': () => {
-    const m = shade(-22, 26, '#777e88', '#3a3f47', '#181b20');
-    P([-8, 0, 30, 0, 50, 70, 12, 76], '#1d2025'); lines(20, 22, 3, 7, 34);
-    P([-30, 4, -6, 4, -2, 28, -26, 26], '#15171a');
-    box(-100, -22, 138, 24, m); box(-96, 2, 100, 9, '#202329'); lines(10, -19, 4, 7, 17);
-    box(-96, -28, 6, 7, '#0b0c0e'); box(26, -29, 9, 8, '#0b0c0e'); box(-108, -18, 9, 13, '#0b0c0e');
-    return { muzzle: [-110, -12], front: [20, 55] };
-  },
-  'AK-47': () => {
-    const wood = shade(-20, 40, '#c8773a', '#8a4a20', '#4a230d');
-    const steel = shade(-20, 30, '#6b7078', '#2c3036', '#121418');
-    box(-215, -10, 120, 9, steel); box(-175, -23, 80, 9, steel);
-    P([-205, -10, -198, -34, -190, -34, -188, -10], '#17191d'); box(-230, -12, 18, 13, '#0e1013');
-    P([-135, -14, -48, -16, -48, 14, -128, 10], wood); box(-118, -25, 68, 11, wood);
-    P([-52, 12, -18, 12, -32, 52, -62, 92, -94, 76, -66, 46, -54, 26], steel);
-    P([4, 12, 28, 12, 44, 58, 20, 66], wood);
-    P([50, -14, 154, 2, 154, 48, 138, 50, 92, 20, 50, 14], wood);
-    box(-52, -18, 106, 32, steel); P([-44, -18, -34, -28, 46, -28, 54, -18], steel);
-    box(-56, -32, 14, 14, '#17191d'); box(-10, -8, 40, 4, '#0b0c0e');
-    return { muzzle: [-232, -6], front: [-102, 14] };
-  },
-  'M416': () => {
-    const m = shade(-22, 36, '#5b626d', '#2b3038', '#101216');
-    box(-228, -9, 90, 8, m); box(-236, -12, 20, 14, '#0e1013');
-    box(-156, -20, 104, 32, m); lines(-146, -12, 8, 12, 9); lines(-152, -25, 17, 11, 6);
-    P([-46, 12, -14, 12, -20, 80, -50, 78], m);
-    P([2, 12, 26, 12, 42, 62, 20, 68], '#1a1d22');
-    box(54, -10, 70, 12, '#202329'); P([104, -16, 148, -12, 150, 44, 128, 42, 100, 6], m);
-    box(-54, -20, 110, 34, m); box(-48, -26, 98, 7, '#15171a');
-    scopeTube(-34, -44, 62);
-    return { muzzle: [-238, -5], front: [-104, 18] };
-  },
-  'SCAR': () => {
-    const tan = shade(-28, 44, '#d3bd8a', '#a58c5c', '#66532f');
-    box(-218, -8, 80, 9, '#22252a'); box(-228, -11, 18, 14, '#0e1013');
-    box(-146, -24, 200, 36, tan); lines(-134, -10, 6, 14, 8); lines(-140, -30, 17, 11, 7);
-    P([-48, 12, -12, 12, -18, 76, -54, 72], '#3b3f45');
-    P([4, 12, 28, 12, 44, 62, 22, 68], tan);
-    P([54, -20, 96, -12, 150, -20, 154, 48, 130, 46, 100, 14, 54, 10], tan);
-    box(-140, -34, 8, 10, '#111'); box(26, -38, 10, 14, '#111');
-    return { muzzle: [-230, -4], front: [-100, 18] };
-  },
-  'SNIPER': () => {
-    const od = shade(-16, 50, '#6f8560', '#3f5236', '#1e2a1b');
-    const steel = shade(-12, 14, '#8a9099', '#363b42', '#14161a');
-    box(-280, -8, 196, 11, steel); box(-298, -12, 24, 19, '#101215'); lines(-293, -9, 3, 7, 13);
-    P([-130, -6, -40, -12, -40, 16, -124, 8], od);
-    P([-42, 12, -14, 12, -16, 44, -40, 44], '#15171a');
-    P([2, 12, 26, 14, 40, 60, 18, 66], od);
-    P([24, 8, 66, -14, 168, -10, 170, 52, 146, 52, 96, 24], od);
-    box(-48, -14, 106, 28, steel); box(36, 0, 24, 7, '#999'); box(56, -2, 11, 11, '#222');
-    P([-118, 6, -150, 66, -142, 68, -108, 8], '#222');
-    scopeTube(-62, -40, 108);
-    return { muzzle: [-300, -3], front: [-96, 16] };
-  }
+function hshade(x0, x1, a, b, c) {
+  const g = ctx.createLinearGradient(x0, 0, x1, 0);
+  g.addColorStop(0, a); g.addColorStop(0.35, b); g.addColorStop(1, c);
+  return g;
+}
+// tapered part seen from behind: bottom y0 (half width w0) to top y1 (half width w1)
+function taper(y0, w0, y1, w1, c) { P([-w0, y0, w0, y0, w1, y1, -w1, y1], c); }
+function magazine(t) {
+  if (t === 'AK-47') P([-24, -66, -54, -62, -82, -34, -98, 6, -68, 18, -50, -20, -24, -40], '#1b1d21');
+  else if (t === 'SNIPER') P([-24, -60, -52, -56, -58, -22, -28, -24], '#1b1d21');
+  else P([-24, -68, -52, -64, -72, 4, -42, 10], t === 'SCAR' ? '#4a4d52' : '#17191d');
+}
+const GUN_VIEW = {
+  'AK-47':  { dark: '#4a230d', mid: '#a85f2c', hi: '#d98b4a', metal: '#3a3f46', top: -195 },
+  'M416':   { dark: '#0d0f12', mid: '#2b3038', hi: '#5b626d', metal: '#2b3038', top: -195, scope: 1 },
+  'SCAR':   { dark: '#66532f', mid: '#a58c5c', hi: '#d3bd8a', metal: '#3a3f46', top: -190 },
+  'SNIPER': { dark: '#1e2a1b', mid: '#3f5236', hi: '#6f8560', metal: '#30353c', top: -212, scope: 2 }
 };
+function rifle(name) {
+  const v = GUN_VIEW[name];
+  const wood = hshade(-40, 40, v.hi, v.mid, v.dark);
+  const steel = hshade(-26, 26, '#6b7280', v.metal, '#0e1013');
+  taper(-145, 7, v.top, 4, steel);                          // barrel
+  box(-7, v.top - 10, 14, 12, '#0e1013');                   // muzzle
+  taper(-92, 22, -148, 13, wood);                           // handguard
+  taper(-30, 34, -96, 24, steel);                           // receiver
+  taper(70, 56, -30, 32, wood);                             // stock
+  taper(-30, 9, -146, 4, '#15171a');                        // top rail
+  if (v.scope) {
+    const r = v.scope === 2 ? 27 : 20;
+    box(-8, -82, 16, 30, '#111');
+    ctx.fillStyle = hshade(-r, r, '#6b7280', '#23272e', '#050608');
+    ctx.beginPath(); ctx.arc(0, -86, r, 0, 7); ctx.fill();
+    ctx.fillStyle = '#1d4e7a'; ctx.beginPath(); ctx.arc(0, -86, r - 7, 0, 7); ctx.fill();
+  } else {
+    box(-3, v.top - 24, 6, 18, '#111');                     // front sight
+    box(-15, -94, 9, 14, '#111'); box(6, -94, 9, 14, '#111'); // rear sight
+  }
+  return { muzzle: v.top - 12, grip: [36, 8], fore: [-27, -130] };
+}
+function pistol() {
+  const steel = hshade(-28, 28, '#8a919b', '#3a3f47', '#121418');
+  taper(30, 30, -40, 26, '#1d2025');                        // grip
+  taper(-40, 29, -128, 15, steel);                          // slide
+  box(-4, -140, 8, 13, '#0e1013');
+  box(-19, -52, 10, 14, '#111'); box(9, -52, 10, 14, '#111');
+  return { muzzle: -140, grip: [26, 10], fore: [-24, 22] };
+}
+function mix(a, b, t) { return a + (b - a) * Math.max(0, Math.min(1, t)); }
+// photo guns: gun-<name>.png, else gun.png for rifles, else the drawn gun
+const PICS = {};
+for (const f of ['gun', 'gun-pistol', 'gun-ak47', 'gun-m416', 'gun-scar', 'gun-sniper', 'sight']) {
+  const im = new Image();
+  im.onload = () => { PICS[f] = im; };
+  im.src = '/' + f + '.png';
+}
+// k: size (share of screen height), mx/my: muzzle inside the picture, x/y: muzzle on screen (in screen heights from centre / top)
+const LAYOUT = {
+  'gun':        { w: 798,  h: 441, mx: 355, my: 100, k: 0.64, x: 0.24,  y: 0.58 },
+  'gun-ak47':   { w: 1688, h: 932, mx: 780, my: 190, k: 0.78, x: 0.12,  y: 0.54 },
+  'gun-pistol': { w: 1688, h: 932, mx: 950, my: 250, k: 0.75, x: 0.02,  y: 0.56 },
+  'gun-sniper': { w: 1688, h: 932, mx: 790, my: 310, k: 0.80, x: 0.12,  y: 0.55 }
+};
+function flashAt(x, y, r) {
+  ctx.fillStyle = '#ffb52e'; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+  ctx.fillStyle = '#fff6c9'; ctx.beginPath(); ctx.arc(x, y, r / 2, 0, 7); ctx.fill();
+}
+function drawPhotoGun(key, W, H, p) {
+  const L = LAYOUT[key] || LAYOUT.gun;
+  const s = H * L.k / (key === 'gun' ? L.h : 932);
+  const dip = Math.sin(Math.PI * p);
+  const mx = W / 2 + L.x * H + recoil * 0.012 * H + dip * 0.06 * H;
+  const my = H * L.y + recoil * 0.028 * H + dip * 0.25 * H;
+  ctx.drawImage(PICS[key], mx - L.mx * s, my - L.my * s, L.w * s, L.h * s);
+  if (p > 0.15 && p < 0.85) {                              // old magazine out, new one in
+    const out = p < 0.5;
+    const t = out ? (p - 0.15) / 0.35 : (0.85 - p) / 0.35;
+    ctx.save();
+    ctx.translate(mx + (0.02 - 0.12 * t) * H, my + (0.28 + 0.3 * t) * H);
+    ctx.scale(H / 440, H / 440); ctx.rotate(0.35);
+    P([-18, -40, 18, -40, 24, 36, -12, 40], '#17191d');
+    if (!out) hand(-6, 34);
+    ctx.restore();
+  }
+  muzzle.x = mx; muzzle.y = my;
+  if (flash > 0) flashAt(mx, my, H * 0.04);
+}
+// red dot sight: the dot sits exactly on the centre of the screen
+function drawSight(W, H) {
+  const s = H / 941;
+  const y = H / 2 - 456 * s + recoil * 0.02 * H;
+  ctx.drawImage(PICS.sight, W / 2 - 836 * s, y, 1672 * s, 941 * s);
+  muzzle.x = W / 2; muzzle.y = H * 0.7;
+  if (flash > 0) flashAt(W / 2, H * 0.66, H * 0.025);
+}
 function drawGun(W, H) {
-  const art = GUN_ART[WEAPONS[weaponIdx].name];
+  const name = WEAPONS[weaponIdx].name;
+  const w = WEAPONS[weaponIdx];
+  const p = reloading ? Math.min(1, (performance.now() - reloadStart) / w.reload) : 0;
+  const aiming = zoomLevel > 1 && !reloading && PICS.sight;
+  cross.style.opacity = aiming && !target ? 0 : 1;
+  if (aiming) return drawSight(W, H);
+  const own = 'gun-' + name.toLowerCase().replace('-', '');
+  const key = PICS[own] ? own : (name !== 'PISTOL' && PICS.gun ? 'gun' : null);
+  if (key) return drawPhotoGun(key, W, H, p);
   const s = H / 440;
-  const ang = 0.55 + recoil * 0.06;
-  const tx = W * 0.75 + recoil * 14 * s;
-  const ty = H * 0.8 + recoil * 10 * s + gunDip * 170 * s;
-  const c = Math.cos(ang), n = Math.sin(ang);
+  const tx = W * 0.5;
+  const ty = H - 72 * s + recoil * 16 * s;
+  const small = name === 'PISTOL';
+  const magPath = () => {
+    if (small) P([-15, -6, 15, -6, 17, 58, -17, 58], '#2a2e35');
+    else magazine(name);
+  };
+  const home = small ? [-4, 58] : [-66, -18];               // hand position holding the magazine
   ctx.save();
-  ctx.translate(tx, ty); ctx.rotate(ang); ctx.scale(s, s);
-  arm(34, 55, 170, 130);
-  const a = art();
-  arm(a.front[0], a.front[1] + 14, a.front[0] - 10, 260);
-  hand(a.front[0], a.front[1]);
-  hand(24, 36);
-  const [mx, my] = a.muzzle;
+  ctx.translate(tx, ty); ctx.scale(s, s * 0.72);
+  ctx.rotate(-0.12 * Math.sin(Math.PI * p));                // tilt while reloading
+  const fore = small ? [-24, 22] : [-27, -130];
+  let hx = fore[0], hy = fore[1], mag = null;               // mag: offset from the seated position
+  if (p === 0) mag = [0, 0];
+  else if (p < 0.2) { mag = [0, 0]; hx = mix(fore[0], home[0], p / 0.2); hy = mix(fore[1], home[1], p / 0.2); }
+  else if (p < 0.45) {                                      // old magazine falls away
+    const t = (p - 0.2) / 0.25;
+    ctx.save(); ctx.translate(-50 * t, 260 * t * t); magPath(); ctx.restore();
+    hx = mix(home[0], home[0] - 90, t); hy = mix(home[1], 180, t);
+  } else if (p < 0.85) {                                    // new magazine comes up and goes in
+    const t = (p - 0.45) / 0.35;
+    mag = [mix(-90, 0, t), mix(190, 0, t)];
+    hx = home[0] + mag[0]; hy = home[1] + mag[1];
+  } else {
+    const t = (p - 0.85) / 0.15;
+    mag = [0, 0]; hx = mix(home[0], fore[0], t); hy = mix(home[1], fore[1], t);
+  }
+  const drawMag = () => { if (mag) { ctx.save(); ctx.translate(mag[0], mag[1]); magPath(); ctx.restore(); } };
+  if (small) drawMag();
+  const a = small ? pistol() : rifle(name);
+  if (!small) drawMag();
+  arm(a.grip[0] + 14, a.grip[1] + 16, a.grip[0] + 110, 190);
+  hand(a.grip[0], a.grip[1]);
+  arm(hx - 12, hy + 16, hx - 120, hy + 230);
+  hand(hx, hy);
   if (flash > 0) {
-    P([mx - 55, my, mx - 18, my - 9, mx - 24, my - 30, mx - 4, my - 8, mx, my, mx - 4, my + 8, mx - 24, my + 30, mx - 18, my + 9], '#ffb52e');
-    ctx.fillStyle = '#fff6c9'; ctx.beginPath(); ctx.arc(mx - 9, my, 10, 0, 7); ctx.fill();
+    const y = a.muzzle;
+    P([0, y - 55, 9, y - 18, 30, y - 24, 8, y - 4, 0, y, -8, y - 4, -30, y - 24, -9, y - 18], '#ffb52e');
+    ctx.fillStyle = '#fff6c9'; ctx.beginPath(); ctx.arc(0, y - 9, 10, 0, 7); ctx.fill();
   }
   ctx.restore();
-  muzzle.x = tx + s * (mx * c - my * n);
-  muzzle.y = ty + s * (mx * n + my * c);
+  muzzle.x = tx;
+  muzzle.y = ty + s * 0.72 * a.muzzle;
 }
 
 // ---------- AI MODEL ----------
@@ -589,6 +659,7 @@ function startReload() {
   const w = WEAPONS[weaponIdx];
   if (ammo[weaponIdx] >= w.mag) return;
   reloading = true;
+  reloadStart = performance.now();
   sfxReload();
   updateWeaponUI();
   const idx = weaponIdx;
@@ -770,6 +841,12 @@ const server = http.createServer((req, res) => {
   if (path === '/.well-known/assetlinks.json') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     return res.end(JSON.stringify([{"relation": ["delegate_permission/common.handle_all_urls"], "target": {"namespace": "android_app", "package_name": "com.onrender.real_war_srf_1.twa", "sha256_cert_fingerprints": ["F9:8B:A4:F8:2B:6D:90:F0:D9:C8:6A:88:3B:A2:06:86:59:65:C7:BD:08:5B:B1:7F:6C:0F:FD:52:92:D8:AA:90"]}}]));
+  }
+  if (/^\/(sight|gun(-[a-z0-9]+)?)\.png$/.test(path)) {
+    return require('fs').readFile(require('path').join(__dirname, path.slice(1)), (err, data) => {
+      res.writeHead(err ? 404 : 200, { 'Content-Type': 'image/png' });
+      res.end(err ? '' : data);
+    });
   }
   if (path === '/manifest.json') {
     res.writeHead(200, { 'Content-Type': 'application/manifest+json' });
