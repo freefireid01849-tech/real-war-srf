@@ -110,7 +110,7 @@ const GUNS = {
 const MAX_HP = 500;
 const MIN_PLAYERS = 2, MAX_PLAYERS = 10;
 const MODEL_BASE = 'lite_mobilenet_v2';
-const MIN_SCORE = 0.4;
+const MIN_SCORE = 0.6;
 const CROSS_TOL = 14;
 const GRACE = 700;
 const HOLD_MS = 500, PHONE_HOLD_MS = 1500;
@@ -501,7 +501,7 @@ async function detectLoop() {
           const r = p.bbox[2] / p.bbox[3];
           return r >= PHONE_RATIO_MIN && r <= PHONE_RATIO_MAX;
         });
-        if (np.length) { persons = np; personsAt = now; } else if (now - personsAt > HOLD_MS) persons = [];
+        persons = np; personsAt = now;
         if (nph.length) { phones = nph; phonesAt = now; } else if (now - phonesAt > PHONE_HOLD_MS) phones = [];
       } catch (e) {}
       detecting = false;
@@ -528,7 +528,7 @@ function checkPerson() {
   for (const p of persons) {
     if (needPhone && !hasPhone(p)) continue;
     const x = p.bbox[0], y = p.bbox[1], w = p.bbox[2], h = p.bbox[3];
-    if (cx >= x - tol && cx <= x + w + tol && cy >= y - tol && cy <= y + h + tol) {
+    if (cx >= x + w * 0.2 && cx <= x + w * 0.8 && cy >= y + h * 0.05 && cy <= y + h * 0.95) {
       if (!best || p.score > best.score) best = p;
     }
   }
@@ -588,7 +588,7 @@ function loop(time) {
 
   const t = checkPerson();
   if (t) { lastLock = time; lastTarget = t; }
-  target = t || (time - lastLock < GRACE ? lastTarget : null);
+  target = t;
   cross.classList.toggle('locked', !!target);
 
   if (firing) shoot(time);
