@@ -767,6 +767,10 @@ const MANIFEST = JSON.stringify({
 });
 const server = http.createServer((req, res) => {
   const path = req.url.split('?')[0];
+  if (path === '/.well-known/assetlinks.json') {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    return res.end(JSON.stringify([{"relation": ["delegate_permission/common.handle_all_urls"], "target": {"namespace": "android_app", "package_name": "com.onrender.real_war_srf_1.twa", "sha256_cert_fingerprints": ["F9:8B:A4:F8:2B:6D:90:F0:D9:C8:6A:88:3B:A2:06:86:59:65:C7:BD:08:5B:B1:7F:6C:0F:FD:52:92:D8:AA:90"]}}]));
+  }
   if (path === '/manifest.json') {
     res.writeHead(200, { 'Content-Type': 'application/manifest+json' });
     return res.end(MANIFEST);
