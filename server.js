@@ -309,9 +309,12 @@ function renderBoard() {
   board.textContent = '';
   if (!online) { board.style.display = 'none'; return; }
   board.style.display = 'block';
-  players.slice().sort((a, b) => b.score - a.score).forEach(p => {
+  const r = document.createElement('div');
+  r.textContent = 'ROUND ' + ((players[0] && players[0].round) || 1) + '/5';
+  board.appendChild(r);
+  players.slice().sort((a, b) => b.wins - a.wins || b.score - a.score).forEach(p => {
     const d = document.createElement('div');
-    d.textContent = p.name + '  ' + p.score + '/' + p.deaths + '  ' + Math.max(0, p.hp) + 'hp';
+    d.textContent = p.name + '  W' + p.wins + '  ' + p.score + '/' + p.deaths + '  ' + Math.max(0, p.hp) + 'hp';
     if (p.id === myId) d.className = 'me';
     board.appendChild(d);
   });
@@ -333,12 +336,16 @@ function handleMsg(m) {
     if (me) {
       hp = me.hp; scoreA = me.score; scoreB = me.deaths;
       if (me.hp <= 0) dead = true;
-      else if (dead) { dead = false; flashMsg('RESPAWNED', 1000); }
+      else if (dead) { dead = false; }
     }
     pickTarget();
     renderBoard();
     updateStatus();
     updateHud();
+  } else if (m.t === 'round') {
+    const msg = m.final ? 'MATCH WINNER: ' + m.champ : 'ROUND ' + m.round + ' WINNER: ' + m.winner;
+    flashMsg(msg, 3800);
+    showFeed(msg);
   } else if (m.t === 'hit') {
     if (m.to === myId) {
       flashHurt(); sfxHurt();
@@ -630,9 +637,47 @@ let nextId = 1;
 function send(ws, obj) { if (ws.readyState === 1) ws.send(JSON.stringify(obj)); }
 function broadcast(room, obj) { for (const p of room.values()) send(p.ws, obj); }
 function pushState(room) {
-  const players = [...room.values()].map(p => ({ id: p.id, name: p.name, hp: p.hp, score: p.score, deaths: p.deaths }));
+  const players = [...room.values()].map(p => ({ id: p.id, name: p.name, hp: p.hp, score: p.score, deaths: p.deaths, wins: p.wins || 0, round: room.round || 1 }));
   broadcast(room, { t: 'state', players });
 }
+
+function revive(room) {
+  for (const p of room.values()) { p.hp = MAX_HP; p.dead = false; }
+}
+function checkRound(room) {
+  if (room.pause) return;
+  const alive = [...room.values()].filter(p => !p.dead);
+  if (alive.length === room.size || alive.length > 1) return;
+  const winner = alive[0];
+  if (room.size < MIN_PLAYERS) { revive(room); pushState(room); return; }
+  if (winner) winner.wins = (winner.wins || 0) + 1;
+  const round = room.round || 1;
+  const final = round >= 5;
+  const best = Math.max(...[...room.values()].map(p => p.wins || 0));
+  const champ = [...room.values()].filter(p => (p.wins || 0) === best).map(p => p.name).join(' & ');
+  room.pause = true;
+  broadcast(room, { t: 'round', round, final, champ, winner: winner ? winner.name : '-' });
+  pushState(room);
+  setTimeout(() => {
+    room.pause = false;
+    room.round = final ? 1 : round + 1;
+    if (final) for (const p of room.values()) { p.wins = 0; p.score = 0; p.deaths = 0; }
+    revive(room);
+    pushState(room);
+  }, 4000);
+}
+
+// HP regen: 20 HP per second, 3s after last hit
+setInterval(() => {
+  for (const room of rooms.values()) {
+    if (room.pause) continue;
+    let changed = false;
+    for (const p of room.values()) {
+      if (!p.dead && p.hp < MAX_HP && Date.now() - (p.hurtAt || 0) >= 3000) { p.hp = Math.min(MAX_HP, p.hp + 20); changed = true; }
+    }
+    if (changed) pushState(room);
+  }
+}, 1000);
 
 wss.on('connection', ws => {
   const me = { id: nextId++, ws, name: 'Player', hp: MAX_HP, score: 0, deaths: 0, dead: false, code: null, lastHit: 0 };
@@ -659,7 +704,7 @@ wss.on('connection', ws => {
 
     else if (m.t === 'hit') {
       const room = rooms.get(me.code);
-      if (!room || me.dead || room.size < MIN_PLAYERS) return;
+      if (!room || me.dead || room.pause || room.size < MIN_PLAYERS) return;
       const now = Date.now();
       if (now - me.lastHit < 80) return;
       me.lastHit = now;
@@ -668,6 +713,7 @@ wss.on('connection', ws => {
       if (!target || target.id === me.id || target.dead || !dmg) return;
 
       target.hp -= dmg;
+      target.hurtAt = now;
       let kill = false;
       if (target.hp <= 0) {
         target.hp = 0;
@@ -675,15 +721,10 @@ wss.on('connection', ws => {
         target.deaths += 1;
         me.score += 1;
         kill = true;
-        setTimeout(() => {
-          if (rooms.get(me.code) !== room || !room.has(target.id)) return;
-          target.hp = MAX_HP;
-          target.dead = false;
-          pushState(room);
-        }, RESPAWN_MS);
       }
       broadcast(room, { t: 'hit', from: me.id, to: target.id, dmg, head: !!m.head, kill, fromName: me.name, toName: target.name });
       pushState(room);
+      if (kill) checkRound(room);
     }
   });
 
@@ -692,7 +733,7 @@ wss.on('connection', ws => {
     if (!room) return;
     room.delete(me.id);
     if (room.size === 0) rooms.delete(me.code);
-    else pushState(room);
+    else { pushState(room); checkRound(room); }
   });
 });
 
