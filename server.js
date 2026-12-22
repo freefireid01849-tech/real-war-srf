@@ -111,7 +111,7 @@ const GUNS = {
 const MAX_HP = 500;
 const MIN_PLAYERS = 2, MAX_PLAYERS = 10;
 const MODEL_BASE = 'lite_mobilenet_v2';
-const MIN_SCORE = 0.6;
+const MIN_SCORE = 0.5;
 const CROSS_TOL = 14;
 const GRACE = 700;
 const HOLD_MS = 500, PHONE_HOLD_MS = 1500;
