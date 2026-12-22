@@ -203,43 +203,113 @@ function rr(x, y, w, h, r, c) {
   if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h);
   ctx.fill();
 }
+function P(pts, c) {
+  ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(pts[0], pts[1]);
+  for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = 1.5; ctx.stroke();
+}
+function shade(y, h, a, b, c) {
+  const g = ctx.createLinearGradient(0, y, 0, y + h);
+  g.addColorStop(0, a); g.addColorStop(0.35, b); g.addColorStop(1, c);
+  return g;
+}
+function box(x, y, w, h, c) { P([x, y, x + w, y, x + w, y + h, x, y + h], c); }
+function lines(x, y, n, gap, h) { for (let i = 0; i < n; i++) box(x + i * gap, y, 4, h, '#0b0c0e'); }
+function arm(x, y, ex, ey) {
+  ctx.lineCap = 'round'; ctx.strokeStyle = '#2f4f3a'; ctx.lineWidth = 50;
+  ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(ex, ey); ctx.stroke();
+}
+function hand(x, y) {
+  ctx.fillStyle = '#20252b'; ctx.beginPath(); ctx.ellipse(x, y, 23, 19, 0.3, 0, 7); ctx.fill();
+  ctx.fillStyle = '#d49a75';
+  for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.ellipse(x - 17 + i * 11, y - 6, 5.5, 11, 0.25, 0, 7); ctx.fill(); }
+}
+function scopeTube(x, y, len) {
+  box(x + 15, y + 8, 10, 14, '#111'); box(x + len - 28, y + 8, 10, 14, '#111');
+  box(x, y - 8, len, 18, shade(y - 8, 18, '#111', '#6b7280', '#0b0d10'));
+  box(x - 22, y - 13, 26, 28, shade(y - 13, 28, '#111', '#4b5563', '#050608'));
+  box(x + len - 4, y - 11, 22, 24, '#15181c'); box(x + len * 0.45, y - 17, 14, 10, '#222');
+}
+const GUN_ART = {
+  'PISTOL': () => {
+    const m = shade(-22, 26, '#777e88', '#3a3f47', '#181b20');
+    P([-8, 0, 30, 0, 50, 70, 12, 76], '#1d2025'); lines(20, 22, 3, 7, 34);
+    P([-30, 4, -6, 4, -2, 28, -26, 26], '#15171a');
+    box(-100, -22, 138, 24, m); box(-96, 2, 100, 9, '#202329'); lines(10, -19, 4, 7, 17);
+    box(-96, -28, 6, 7, '#0b0c0e'); box(26, -29, 9, 8, '#0b0c0e'); box(-108, -18, 9, 13, '#0b0c0e');
+    return { muzzle: [-110, -12], front: [20, 55] };
+  },
+  'AK-47': () => {
+    const wood = shade(-20, 40, '#c8773a', '#8a4a20', '#4a230d');
+    const steel = shade(-20, 30, '#6b7078', '#2c3036', '#121418');
+    box(-215, -10, 120, 9, steel); box(-175, -23, 80, 9, steel);
+    P([-205, -10, -198, -34, -190, -34, -188, -10], '#17191d'); box(-230, -12, 18, 13, '#0e1013');
+    P([-135, -14, -48, -16, -48, 14, -128, 10], wood); box(-118, -25, 68, 11, wood);
+    P([-52, 12, -18, 12, -32, 52, -62, 92, -94, 76, -66, 46, -54, 26], steel);
+    P([4, 12, 28, 12, 44, 58, 20, 66], wood);
+    P([50, -14, 154, 2, 154, 48, 138, 50, 92, 20, 50, 14], wood);
+    box(-52, -18, 106, 32, steel); P([-44, -18, -34, -28, 46, -28, 54, -18], steel);
+    box(-56, -32, 14, 14, '#17191d'); box(-10, -8, 40, 4, '#0b0c0e');
+    return { muzzle: [-232, -6], front: [-102, 14] };
+  },
+  'M416': () => {
+    const m = shade(-22, 36, '#5b626d', '#2b3038', '#101216');
+    box(-228, -9, 90, 8, m); box(-236, -12, 20, 14, '#0e1013');
+    box(-156, -20, 104, 32, m); lines(-146, -12, 8, 12, 9); lines(-152, -25, 17, 11, 6);
+    P([-46, 12, -14, 12, -20, 80, -50, 78], m);
+    P([2, 12, 26, 12, 42, 62, 20, 68], '#1a1d22');
+    box(54, -10, 70, 12, '#202329'); P([104, -16, 148, -12, 150, 44, 128, 42, 100, 6], m);
+    box(-54, -20, 110, 34, m); box(-48, -26, 98, 7, '#15171a');
+    scopeTube(-34, -44, 62);
+    return { muzzle: [-238, -5], front: [-104, 18] };
+  },
+  'SCAR': () => {
+    const tan = shade(-28, 44, '#d3bd8a', '#a58c5c', '#66532f');
+    box(-218, -8, 80, 9, '#22252a'); box(-228, -11, 18, 14, '#0e1013');
+    box(-146, -24, 200, 36, tan); lines(-134, -10, 6, 14, 8); lines(-140, -30, 17, 11, 7);
+    P([-48, 12, -12, 12, -18, 76, -54, 72], '#3b3f45');
+    P([4, 12, 28, 12, 44, 62, 22, 68], tan);
+    P([54, -20, 96, -12, 150, -20, 154, 48, 130, 46, 100, 14, 54, 10], tan);
+    box(-140, -34, 8, 10, '#111'); box(26, -38, 10, 14, '#111');
+    return { muzzle: [-230, -4], front: [-100, 18] };
+  },
+  'SNIPER': () => {
+    const od = shade(-16, 50, '#6f8560', '#3f5236', '#1e2a1b');
+    const steel = shade(-12, 14, '#8a9099', '#363b42', '#14161a');
+    box(-280, -8, 196, 11, steel); box(-298, -12, 24, 19, '#101215'); lines(-293, -9, 3, 7, 13);
+    P([-130, -6, -40, -12, -40, 16, -124, 8], od);
+    P([-42, 12, -14, 12, -16, 44, -40, 44], '#15171a');
+    P([2, 12, 26, 14, 40, 60, 18, 66], od);
+    P([24, 8, 66, -14, 168, -10, 170, 52, 146, 52, 96, 24], od);
+    box(-48, -14, 106, 28, steel); box(36, 0, 24, 7, '#999'); box(56, -2, 11, 11, '#222');
+    P([-118, 6, -150, 66, -142, 68, -108, 8], '#222');
+    scopeTube(-62, -40, 108);
+    return { muzzle: [-300, -3], front: [-96, 16] };
+  }
+};
 function drawGun(W, H) {
-  const g = GUNS[WEAPONS[weaponIdx].name];
-  const s = H / 420;
-  const L = g.L, w = g.w;
-  const ang = -0.3 + recoil * 0.05;
-  const tx = W * 0.62;
-  const ty = H + 30 * s + recoil * 18 * s + gunDip * 110 * s;
+  const art = GUN_ART[WEAPONS[weaponIdx].name];
+  const s = H / 440;
+  const ang = 0.55 + recoil * 0.06;
+  const tx = W * 0.75 + recoil * 14 * s;
+  const ty = H * 0.8 + recoil * 10 * s + gunDip * 170 * s;
+  const c = Math.cos(ang), n = Math.sin(ang);
   ctx.save();
-  ctx.translate(tx, ty);
-  ctx.rotate(ang);
-  ctx.scale(s, s);
-  rr(w * 0.2, -L * 0.1, 46, 260, 18, '#2f4f3a');           // right sleeve
-  rr(-w / 2, -L * 0.6, w, L * 0.6, 5, g.col);              // body
-  rr(-w * 0.2, -L, w * 0.4, L * 0.42, 3, '#1b1e23');       // barrel
-  rr(-w * 0.3, -L - 10, w * 0.6, 12, 2, '#0e1013');        // muzzle
-  if (g.scope === 1) rr(-w * 0.25, -L * 0.75, w * 0.5, 14, 4, '#111');
-  if (g.scope === 2) {
-    rr(-w * 0.32, -L * 0.92, w * 0.64, L * 0.5, 8, '#15181c');
-    rr(-w * 0.2, -L * 0.94, w * 0.4, 6, 3, '#4aa3ff');
-  }
-  ctx.save();
-  ctx.translate(-w * 0.9, -L * 0.5);
-  ctx.rotate(0.55);
-  rr(-20, 10, 40, 300, 18, '#2f4f3a');                      // left sleeve
-  ctx.restore();
-  ctx.fillStyle = '#e0ac8a';
-  ctx.beginPath(); ctx.ellipse(w * 0.55, -L * 0.1, 22, 28, 0, 0, 7); ctx.fill();          // right hand
-  ctx.beginPath(); ctx.ellipse(-w * 0.9, -L * 0.5, 24, 20, 0.4, 0, 7); ctx.fill();         // left hand
+  ctx.translate(tx, ty); ctx.rotate(ang); ctx.scale(s, s);
+  arm(34, 55, 170, 130);
+  const a = art();
+  arm(a.front[0], a.front[1] + 14, a.front[0] - 10, 260);
+  hand(a.front[0], a.front[1]);
+  hand(24, 36);
+  const [mx, my] = a.muzzle;
   if (flash > 0) {
-    ctx.fillStyle = '#ffd54a';
-    ctx.beginPath(); ctx.arc(0, -L - 14, 26, 0, 7); ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath(); ctx.arc(0, -L - 14, 12, 0, 7); ctx.fill();
+    P([mx - 55, my, mx - 18, my - 9, mx - 24, my - 30, mx - 4, my - 8, mx, my, mx - 4, my + 8, mx - 24, my + 30, mx - 18, my + 9], '#ffb52e');
+    ctx.fillStyle = '#fff6c9'; ctx.beginPath(); ctx.arc(mx - 9, my, 10, 0, 7); ctx.fill();
   }
   ctx.restore();
-  muzzle.x = tx + s * (L + 12) * Math.sin(ang);
-  muzzle.y = ty - s * (L + 12) * Math.cos(ang);
+  muzzle.x = tx + s * (mx * c - my * n);
+  muzzle.y = ty + s * (mx * n + my * c);
 }
 
 // ---------- AI MODEL ----------
