@@ -175,7 +175,7 @@ function leaveLandscape() {
 // ---------- SOUND ----------
 let actx = null;
 function initAudio() {
-  try { if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); } catch (e) {}
+  try { if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); loadSamples(); } catch (e) {}
 }
 function beep(freq, dur, type, vol, slide) {
   if (!actx) return;
@@ -207,8 +207,25 @@ function noise(t, dur, vol, type, f0, f1) {
   src.connect(fl); fl.connect(g); g.connect(master);
   src.start(t, Math.random()); src.stop(t + dur);
 }
+const samples = {};
+let samplesAsked = false;
+function loadSamples() {
+  if (samplesAsked || !actx) return;
+  samplesAsked = true;
+  for (const name in SHOT) {
+    fetch('/' + name.toLowerCase().replace('-', '') + '.mp3')
+      .then(r => r.ok ? r.arrayBuffer() : Promise.reject())
+      .then(b => actx.decodeAudioData(b, buf => { samples[name] = buf; }))
+      .catch(() => {});
+  }
+}
 function sfxShot(w) {
   if (!actx) return;
+  if (samples[w.name]) {
+    const src = actx.createBufferSource();
+    src.buffer = samples[w.name]; src.connect(actx.destination); src.start();
+    return;
+  }
   if (!noiseBuf) {
     noiseBuf = actx.createBuffer(1, actx.sampleRate * 3, actx.sampleRate);
     const d = noiseBuf.getChannelData(0);
@@ -734,7 +751,15 @@ function loop(time) {
 </html>`;
 
 // ---------- SERVER ----------
+const SOUND_FILES = ['pistol.mp3', 'ak47.mp3', 'm416.mp3', 'scar.mp3', 'sniper.mp3'];
 const server = http.createServer((req, res) => {
+  const file = req.url.split('?')[0].slice(1);
+  if (SOUND_FILES.includes(file)) {
+    return require('fs').readFile(require('path').join(__dirname, file), (err, data) => {
+      res.writeHead(err ? 404 : 200, { 'Content-Type': 'audio/mpeg' });
+      res.end(err ? '' : data);
+    });
+  }
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
   res.end(HTML);
 });
