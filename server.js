@@ -915,7 +915,10 @@ const server = http.createServer((req, res) => {
   }
   const file = req.url.split('?')[0].slice(1);
   if (SOUND_FILES.includes(file)) {
-    return require('fs').readFile(require('path').join(__dirname, file), (err, data) => {
+    // accept names like Ak-47.mp3 or M416.mp3 too
+    const plain = n => n.toLowerCase().replace(/[^a-z0-9.]/g, '');
+    const real = require('fs').readdirSync(__dirname).find(n => plain(n) === file) || file;
+    return require('fs').readFile(require('path').join(__dirname, real), (err, data) => {
       res.writeHead(err ? 404 : 200, { 'Content-Type': 'audio/mpeg', 'Cache-Control': 'public, max-age=3600' });
       res.end(err ? '' : data);
     });
