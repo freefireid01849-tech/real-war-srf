@@ -189,7 +189,46 @@ function beep(freq, dur, type, vol, slide) {
   o.connect(g); g.connect(actx.destination);
   o.start(t); o.stop(t + dur);
 }
-function sfxShot(w) { beep(w.f, 0.12, 'sawtooth', 0.18, -w.f * 0.7); }
+// ---------- GUN SOUNDS (synthesized) ----------
+// lp: brightness, body: thump pitch, tail: echo seconds
+const SHOT = {
+  'PISTOL': { vol: 0.8,  lp: 5200, body: 190, tail: 0.25 },
+  'AK-47':  { vol: 1.0,  lp: 3600, body: 130, tail: 0.38 },
+  'M416':   { vol: 0.85, lp: 5800, body: 165, tail: 0.28 },
+  'SCAR':   { vol: 0.95, lp: 4400, body: 145, tail: 0.34 },
+  'SNIPER': { vol: 1.3,  lp: 3000, body: 95,  tail: 1.3 }
+};
+let noiseBuf = null, master = null;
+function noise(t, dur, vol, type, f0, f1) {
+  const src = actx.createBufferSource(), fl = actx.createBiquadFilter(), g = actx.createGain();
+  src.buffer = noiseBuf; fl.type = type;
+  fl.frequency.setValueAtTime(f0, t); fl.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  src.connect(fl); fl.connect(g); g.connect(master);
+  src.start(t, Math.random()); src.stop(t + dur);
+}
+function sfxShot(w) {
+  if (!actx) return;
+  if (!noiseBuf) {
+    noiseBuf = actx.createBuffer(1, actx.sampleRate * 3, actx.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    master = actx.createDynamicsCompressor(); master.connect(actx.destination);
+  }
+  const p = SHOT[w.name], t = actx.currentTime, v = p.vol;
+  noise(t, 0.025, v, 'highpass', 2500, 1500);                    // crack
+  noise(t, 0.12, v, 'lowpass', p.lp, 350);                       // blast
+  noise(t + 0.02, p.tail, v * 0.3, 'lowpass', 1400, 120);        // echo
+  const o = actx.createOscillator(), g = actx.createGain();      // thump
+  o.frequency.setValueAtTime(p.body, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.13);
+  g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+  o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.16);
+  noise(t + 0.05, 0.03, v * 0.12, 'bandpass', 3200, 2600);       // bolt
+  if (w.name === 'SNIPER') {
+    noise(t + 0.55, 0.05, 0.35, 'bandpass', 1800, 1400);
+    noise(t + 0.82, 0.06, 0.4, 'bandpass', 2600, 1900);
+  }
+}
 function sfxHit() { beep(900, 0.08, 'square', 0.15); }
 function sfxHead() { beep(1300, 0.12, 'square', 0.18); }
 function sfxKill() { beep(600, 0.12, 'square', 0.18); setTimeout(() => beep(900, 0.18, 'square', 0.18), 120); }
