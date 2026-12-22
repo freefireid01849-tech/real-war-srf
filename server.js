@@ -14,8 +14,8 @@ const HTML = `<!DOCTYPE html>
 <meta charset='UTF-8'>
 <meta name='viewport' content='width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no'>
 <title>Real Wars</title>
-<script src='https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js'></script>
-<script src='https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js'></script>
+<script src='https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js' defer></script>
+<script src='https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js' defer></script>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
   html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font-family: Arial, sans-serif; color: #fff; touch-action: none; }
@@ -60,6 +60,26 @@ const HTML = `<!DOCTYPE html>
 <link rel="manifest" href="/manifest.json">
 </head>
 <body>
+
+<style>
+  #splash { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: #05080f; }
+  #splash h1 { font-size: 44px; letter-spacing: 6px; color: #00e5ff; text-shadow: 0 0 20px #00e5ff; }
+  #splash .track { width: 240px; height: 10px; border: 2px solid #00e5ff; border-radius: 6px; overflow: hidden; }
+  #splash .fill { height: 100%; background: #00e5ff; transform-origin: left; animation: fill 5s linear forwards; }
+  @keyframes fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+  @media (orientation: portrait) {
+    #splash { inset: auto; left: 50%; top: 50%; width: 100vh; height: 100vw; transform: translate(-50%, -50%) rotate(90deg); }
+    #splash::before { content: ''; position: absolute; inset: -100vmax; background: #05080f; z-index: -1; }
+  }
+  /* main menu artwork, 16:9, with the buttons in its bottom corners */
+  #menu { --mw: 100vw; --mh: 100vh; --bw: min(var(--mw), calc(var(--mh) * 1.7778)); background: #000 url('/menu-bg.jpg') center / contain no-repeat; }
+  @media (orientation: portrait) { #menu { --mw: 100vh; --mh: 100vw; } }
+  #menu h1, #menu .sub { display: none; }
+  #menu .btn { position: absolute; margin: 0; padding: 0; width: calc(var(--bw) * 0.17); height: calc(var(--bw) * 0.065); bottom: calc((var(--mh) - var(--bw) * 0.5625) / 2 + var(--bw) * 0.02); display: flex; align-items: center; justify-content: center; font: 800 calc(var(--bw) * 0.019) Arial, sans-serif; border: 2px solid #6dff1a; border-radius: 0; clip-path: polygon(10% 0, 100% 0, 100% 70%, 90% 100%, 0 100%, 0 30%); }
+  #menu #btnMulti { left: calc((var(--mw) - var(--bw)) / 2 + var(--bw) * 0.015); background: linear-gradient(#8dff2a, #2f9e00); color: #071200; box-shadow: none; }
+  #menu #btnTest { right: calc((var(--mw) - var(--bw)) / 2 + var(--bw) * 0.015); background: linear-gradient(#232b23, #080b08); color: #fff; }
+</style>
+<div id='splash'><h1>REAL WARS</h1><div class='track'><div class='fill'></div></div><div>LOADING...</div></div>
 
 <div id='menu'>
   <h1>REAL WARS</h1>
@@ -356,6 +376,17 @@ const LAYOUT = {
   'gun-pistol': { w: 1688, h: 932, mx: 950, my: 250, k: 0.75, x: 0.02,  y: 0.56 },
   'gun-sniper': { w: 1688, h: 932, mx: 790, my: 310, k: 0.80, x: 0.12,  y: 0.55 }
 };
+const scaled = {};
+function sized(key, w, h) {
+  w = Math.round(w); h = Math.round(h);
+  let c = scaled[key];
+  if (!c || c.width !== w || c.height !== h) {
+    c = scaled[key] = document.createElement('canvas');
+    c.width = w; c.height = h;
+    c.getContext('2d').drawImage(PICS[key], 0, 0, w, h);
+  }
+  return c;
+}
 function flashAt(x, y, r) {
   ctx.fillStyle = '#ffb52e'; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
   ctx.fillStyle = '#fff6c9'; ctx.beginPath(); ctx.arc(x, y, r / 2, 0, 7); ctx.fill();
@@ -366,7 +397,7 @@ function drawPhotoGun(key, W, H, p) {
   const dip = Math.sin(Math.PI * p);
   const mx = W / 2 + L.x * H + recoil * 0.012 * H + dip * 0.06 * H;
   const my = H * L.y + recoil * 0.028 * H + dip * 0.25 * H;
-  ctx.drawImage(PICS[key], mx - L.mx * s, my - L.my * s, L.w * s, L.h * s);
+  ctx.drawImage(sized(key, L.w * s, L.h * s), mx - L.mx * s, my - L.my * s);
   if (p > 0.15 && p < 0.85) {                              // old magazine out, new one in
     const out = p < 0.5;
     const t = out ? (p - 0.15) / 0.35 : (0.85 - p) / 0.35;
@@ -384,7 +415,7 @@ function drawPhotoGun(key, W, H, p) {
 function drawSight(W, H) {
   const s = H / 941;
   const y = H / 2 - 456 * s + recoil * 0.02 * H;
-  ctx.drawImage(PICS.sight, W / 2 - 836 * s, y, 1672 * s, 941 * s);
+  ctx.drawImage(sized('sight', 1672 * s, 941 * s), W / 2 - 836 * s, y);
   muzzle.x = W / 2; muzzle.y = H * 0.7;
   if (flash > 0) flashAt(W / 2, H * 0.66, H * 0.025);
 }
@@ -445,17 +476,21 @@ function drawGun(W, H) {
 }
 
 // ---------- AI MODEL ----------
-async function loadModel() {
-  if (model) { aiStatus.textContent = 'AI READY'; aiStatus.style.color = '#3dff6b'; return; }
-  try {
-    await tf.ready();
-    model = await cocoSsd.load({ base: MODEL_BASE });
-    aiStatus.textContent = 'AI READY';
-    aiStatus.style.color = '#3dff6b';
-  } catch (e) {
-    aiStatus.textContent = 'AI ERROR';
-    aiStatus.style.color = '#ff3b3b';
-  }
+let modelJob = null;
+function loadModel() {
+  if (!modelJob) modelJob = (async () => {
+    try {
+      await tf.ready();
+      model = await cocoSsd.load({ base: MODEL_BASE });
+      aiStatus.textContent = 'AI READY';
+      aiStatus.style.color = '#3dff6b';
+    } catch (e) {
+      modelJob = null;
+      aiStatus.textContent = 'AI ERROR';
+      aiStatus.style.color = '#ff3b3b';
+    }
+  })();
+  return modelJob;
 }
 
 // ---------- CAMERA ----------
@@ -699,12 +734,20 @@ document.getElementById('zoom').addEventListener('touchstart', e => {
 }, { passive: false });
 
 // ---------- DETECTION ----------
+const small = document.createElement('canvas');
 async function detectLoop() {
+  let spent = 0;
   while (running) {
     if (model && cam.videoWidth && !detecting) {
       detecting = true;
+      const began = performance.now();
       try {
-        const preds = await model.detect(cam, 20, 0.15);
+        // camera stays sharp; the AI reads a small copy
+        const k = Math.min(1, 640 / cam.videoWidth);
+        small.width = Math.round(cam.videoWidth * k); small.height = Math.round(cam.videoHeight * k);
+        small.getContext('2d').drawImage(cam, 0, 0, small.width, small.height);
+        const preds = await model.detect(small, 20, 0.15);
+        preds.forEach(p => { p.bbox = p.bbox.map(v => v / k); });
         const now = performance.now();
         const np = preds.filter(p => p.class === 'person' && p.score >= MIN_SCORE);
         const nph = preds.filter(p => {
@@ -716,8 +759,9 @@ async function detectLoop() {
         if (nph.length) { phones = nph; phonesAt = now; } else if (now - phonesAt > PHONE_HOLD_MS) phones = [];
       } catch (e) {}
       detecting = false;
+      spent = performance.now() - began;
     }
-    await new Promise(r => setTimeout(r, 40));
+    await new Promise(r => setTimeout(r, Math.min(350, Math.max(90, spent))));
   }
 }
 function hasPhone(p) {
@@ -813,7 +857,7 @@ function loop(time) {
     ctx.strokeStyle = target ? '#ff2a2a' : '#00e5ff';
     ctx.lineWidth = 4;
     ctx.shadowColor = ctx.strokeStyle;
-    ctx.shadowBlur = 15;
+    ctx.shadowBlur = 0;
     ctx.beginPath();
     ctx.moveTo(muzzle.x, muzzle.y);
     ctx.lineTo(W / 2, H / 2);
@@ -824,6 +868,11 @@ function loop(time) {
   }
   requestAnimationFrame(loop);
 }
+// loading page: at least 5 seconds, and get the AI ready meanwhile (give up waiting after 30s)
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const loaded = new Promise(r => window.addEventListener('load', r));
+Promise.all([wait(5000), Promise.race([loaded.then(loadModel), wait(30000)])])
+  .then(() => document.getElementById('splash').remove());
 </script>
 </body>
 </html>`;
@@ -844,7 +893,13 @@ const server = http.createServer((req, res) => {
   }
   if (/^\/(sight|gun(-[a-z0-9]+)?)\.png$/.test(path)) {
     return require('fs').readFile(require('path').join(__dirname, path.slice(1)), (err, data) => {
-      res.writeHead(err ? 404 : 200, { 'Content-Type': 'image/png' });
+      res.writeHead(err ? 404 : 200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=3600' });
+      res.end(err ? '' : data);
+    });
+  }
+  if (path === '/menu-bg.jpg') {
+    return require('fs').readFile(require('path').join(__dirname, 'menu-bg.jpg'), (err, data) => {
+      res.writeHead(err ? 404 : 200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=3600' });
       res.end(err ? '' : data);
     });
   }
@@ -854,16 +909,20 @@ const server = http.createServer((req, res) => {
   }
   if (path === '/icon-192.png' || path === '/icon-512.png') {
     return require('fs').readFile(require('path').join(__dirname, path.slice(1)), (err, data) => {
-      res.writeHead(err ? 404 : 200, { 'Content-Type': 'image/png' });
+      res.writeHead(err ? 404 : 200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=3600' });
       res.end(err ? '' : data);
     });
   }
   const file = req.url.split('?')[0].slice(1);
   if (SOUND_FILES.includes(file)) {
     return require('fs').readFile(require('path').join(__dirname, file), (err, data) => {
-      res.writeHead(err ? 404 : 200, { 'Content-Type': 'audio/mpeg' });
+      res.writeHead(err ? 404 : 200, { 'Content-Type': 'audio/mpeg', 'Cache-Control': 'public, max-age=3600' });
       res.end(err ? '' : data);
     });
+  }
+  if (/gzip/.test(req.headers['accept-encoding'] || '')) {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Encoding': 'gzip' });
+    return res.end(require('zlib').gzipSync(HTML));
   }
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
   res.end(HTML);
