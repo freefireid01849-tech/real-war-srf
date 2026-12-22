@@ -20,12 +20,13 @@ const HTML = `<!DOCTYPE html>
   * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
   html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font-family: Arial, sans-serif; color: #fff; touch-action: none; }
   #menu { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: radial-gradient(circle at 50% 30%, #12294a, #05080f 70%); z-index: 10; }
+  @media (orientation: portrait) {
+    #menu { inset: auto; left: 50%; top: 50%; width: 100vh; height: 100vw; transform: translate(-50%, -50%) rotate(90deg); }
+  }
   #menu h1 { font-size: 44px; letter-spacing: 6px; color: #00e5ff; text-shadow: 0 0 20px #00e5ff; }
   #menu .sub { color: #ff9a2e; letter-spacing: 4px; margin-bottom: 24px; }
   .btn { width: 260px; padding: 14px; margin: 8px; border: 2px solid #00e5ff; border-radius: 10px; background: rgba(0,229,255,0.1); color: #fff; font-size: 18px; text-align: center; }
   .btn.primary { background: #00e5ff; color: #001018; font-weight: bold; box-shadow: 0 0 20px #00e5ff; }
-  #rotate { position: fixed; inset: 0; z-index: 50; background: #05080f; display: none; align-items: center; justify-content: center; text-align: center; font-size: 22px; padding: 24px; color: #ffd400; }
-  @media (orientation: portrait) { body.playing #rotate { display: flex; } }
   #game { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 100vw; height: 56.25vw; display: none; z-index: 5; overflow: hidden; background: #000; }
   #cam { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; transform-origin: center; }
   #canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -56,6 +57,7 @@ const HTML = `<!DOCTYPE html>
   #msg { position: absolute; top: 40%; width: 100%; text-align: center; font-size: 30px; font-weight: bold; color: #ffd400; display: none; text-shadow: 0 0 10px #000; }
   #hitInfo { position: absolute; top: 120px; width: 100%; text-align: center; font-size: 20px; font-weight: bold; color: #ff2a2a; opacity: 0; text-shadow: 0 0 6px #000; }
 </style>
+<link rel="manifest" href="/manifest.json">
 </head>
 <body>
 
@@ -89,7 +91,6 @@ const HTML = `<!DOCTYPE html>
   <div id='zoomLabel'>ZOOM</div>
 </div>
 
-<div id='rotate'>ফোন আড়াআড়ি (landscape) করে ধরুন</div>
 
 <script>
 // ---------- SETTINGS ----------
@@ -147,13 +148,18 @@ let reloadTimer = null, msgTimer = null, feedTimer = null;
 
 // game box is always 16:9, centered
 function resize() {
-  let w = window.innerWidth, h = w * 9 / 16;
-  if (h > window.innerHeight) { h = window.innerHeight; w = h * 16 / 9; }
+  const portrait = window.innerHeight > window.innerWidth;
+  const aw = portrait ? window.innerHeight : window.innerWidth;
+  const ah = portrait ? window.innerWidth : window.innerHeight;
+  let w = aw, h = w * 9 / 16;
+  if (h > ah) { h = ah; w = h * 16 / 9; }
   gameEl.style.width = w + 'px';
   gameEl.style.height = h + 'px';
+  gameEl.style.transform = portrait ? 'translate(-50%, -50%) rotate(90deg)' : 'translate(-50%, -50%)';
   canvas.width = w; canvas.height = h;
 }
 window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', () => setTimeout(resize, 200));
 resize();
 
 function goLandscape() {
@@ -602,6 +608,7 @@ function moveStick(t) {
   const r = joy.getBoundingClientRect();
   let dx = t.clientX - (r.left + r.width / 2);
   let dy = t.clientY - (r.top + r.height / 2);
+  if (window.innerHeight > window.innerWidth) { const ox = dx; dx = dy; dy = -ox; }
   const max = 40, d = Math.hypot(dx, dy);
   if (d > max) { dx = dx / d * max; dy = dy / d * max; }
   stick.style.left = (40 + dx) + 'px';
@@ -752,7 +759,24 @@ function loop(time) {
 
 // ---------- SERVER ----------
 const SOUND_FILES = ['pistol.mp3', 'ak47.mp3', 'm416.mp3', 'scar.mp3', 'sniper.mp3'];
+const MANIFEST = JSON.stringify({
+  id: '/', name: 'Real Wars', short_name: 'Real Wars', start_url: '/', scope: '/',
+  display: 'fullscreen', orientation: 'landscape',
+  background_color: '#14181d', theme_color: '#14181d',
+  icons: [192, 512].map(n => ({ src: '/icon-' + n + '.png', sizes: n + 'x' + n, type: 'image/png' }))
+});
 const server = http.createServer((req, res) => {
+  const path = req.url.split('?')[0];
+  if (path === '/manifest.json') {
+    res.writeHead(200, { 'Content-Type': 'application/manifest+json' });
+    return res.end(MANIFEST);
+  }
+  if (path === '/icon-192.png' || path === '/icon-512.png') {
+    return require('fs').readFile(require('path').join(__dirname, path.slice(1)), (err, data) => {
+      res.writeHead(err ? 404 : 200, { 'Content-Type': 'image/png' });
+      res.end(err ? '' : data);
+    });
+  }
   const file = req.url.split('?')[0].slice(1);
   if (SOUND_FILES.includes(file)) {
     return require('fs').readFile(require('path').join(__dirname, file), (err, data) => {
