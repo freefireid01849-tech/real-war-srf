@@ -88,7 +88,50 @@ const HTML = `<!DOCTYPE html>
   <div class='btn' id='btnTest'>PRACTICE</div>
 </div>
 
+<style>
+  #game svg { fill: currentColor; }
+  #joy, #zoomLabel { display: none; }
+  #back { display: flex; align-items: center; justify-content: center; width: 108px; height: 31px; padding: 0; border: 0; font-weight: bold; background: #2b3038; clip-path: polygon(12% 0, 88% 0, 100% 50%, 88% 100%, 12% 100%, 0 50%); }
+  #back::before { content: '‹'; font-size: 26px; line-height: 20px; margin-right: 10px; }
+  #status { top: 47px; color: #ffd400; font-weight: bold; border-top: 1px solid #ffb000; border-bottom: 1px solid #ffb000; }
+  #status::before { content: '⌖  '; }
+  #score { font-size: 19px; }
+  #score div { border: 0; padding: 4px 24px; clip-path: polygon(12% 0, 88% 0, 100% 50%, 88% 100%, 12% 100%, 0 50%); }
+  #scoreA { background: #073a5c !important; color: #35d4ff; }
+  #scoreB { background: #5c0b0b !important; color: #ff8a8a; }
+  #hpWrap { top: 45px; width: 190px; margin-left: -95px; font-weight: bold; }
+  #targetBtn { top: 90px; }
+  #aiStatus { top: 8px; background: none; font-size: 14px; font-weight: bold; }
+  #weapon { top: 40px; width: 148px; border: 2px solid #ffb000; border-radius: 4px; padding: 6px 6px 6px 40px; }
+  #weapon > svg { position: absolute; left: 10px; top: 10px; width: 30px; color: #fff; }
+  #cross, #cross.locked { border: 0; border-radius: 0; box-shadow: none; background: linear-gradient(currentColor, currentColor) 50% 0 / 2px 12px no-repeat, linear-gradient(currentColor, currentColor) 50% 100% / 2px 12px no-repeat, linear-gradient(currentColor, currentColor) 0 50% / 12px 2px no-repeat, linear-gradient(currentColor, currentColor) 100% 50% / 12px 2px no-repeat; width: 48px; height: 48px; margin: -24px 0 0 -24px; color: #fff; }
+  #cross.locked { color: #ff2a2a; }
+  #cross::after { width: 3px; height: 3px; margin: -1.5px 0 0 -1.5px; }
+  #zoom { left: 38px; right: auto; bottom: 84px; width: 104px; height: 104px; flex-direction: column; border: 4px solid #0a8cff; background: rgba(0,0,0,0.6); box-shadow: 0 0 14px #0a8cff; font-size: 14px; font-weight: bold; }
+  #zoom svg { width: 40px; height: 40px; }
+  #fire { right: 14px; bottom: 46px; width: 104px; height: 104px; border: 5px solid #ffb000; background: rgba(0,0,0,0.55); box-shadow: 0 0 14px #ffb000; }
+  #fire svg { width: 58px; height: 58px; }
+  #reload { right: 134px; bottom: 44px; width: 58px; height: 58px; flex-direction: column; border: 3px solid #777; background: rgba(0,0,0,0.6); font-size: 9px; }
+  #reload svg { width: 26px; height: 26px; }
+  .item { position: absolute; bottom: 24px; width: 60px; height: 48px; z-index: 3; background: rgba(0,0,0,0.65); border: 2px solid #777; border-radius: 6px; font-weight: bold; }
+  .item svg { position: absolute; left: 8px; top: 7px; width: 30px; height: 30px; }
+  .item span { position: absolute; right: 6px; bottom: 3px; }
+  #nade { left: 172px; color: #7fa63a; }
+  #med { left: 240px; color: #e23b3b; }
+  .item span { color: #fff; }
+  #bar { position: absolute; left: 0; right: 0; bottom: 0; height: 16px; pointer-events: none; border-top: 3px solid #8a929c; background: linear-gradient(90deg, transparent 8%, #ffb000 8% 20%, transparent 20% 80%, #ffb000 80% 92%, transparent 92%) 0 0 / 100% 5px no-repeat, #15181d; }
+</style>
 <div id='game'>
+  <style>
+    #lobby { position: absolute; inset: 0; z-index: 40; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: rgba(3,6,12,0.9); font-weight: bold; }
+    #lobby .row { display: flex; align-items: center; gap: 14px; }
+    #lobby .side { width: 250px; min-height: 140px; padding: 8px; border: 2px solid #35d4ff; border-radius: 8px; background: rgba(7,58,92,0.6); font-size: 14px; line-height: 24px; text-align: center; }
+    #lobby .side.red { border-color: #ff5b5b; background: rgba(92,11,11,0.6); }
+    #lobby .vs { font-size: 38px; color: #ffb000; }
+    #startBtn { padding: 9px 36px; border-radius: 6px; background: #6dff1a; color: #071200; }
+    #leaveBtn { position: absolute; top: 8px; left: 8px; padding: 6px 14px; border: 2px solid #fff; border-radius: 6px; }
+  </style>
+  <div id='lobby'><div id='leaveBtn'>BACK</div><div id='lobbyTitle'></div><div class='row'><div class='side' id='sideA'></div><div class='vs'>VS</div><div class='side red' id='sideB'></div></div><div id='startBtn'></div></div>
   <video id='cam' autoplay playsinline muted></video>
   <canvas id='canvas'></canvas>
   <div id='flash'></div>
@@ -104,10 +147,13 @@ const HTML = `<!DOCTYPE html>
   <div id='hitInfo'></div>
   <div id='hpWrap'><span id='hpText'>500 HP</span><div id='hpBar'><div id='hpFill'></div></div></div>
   <div id='joy'><div id='stick'></div></div>
-  <div id='weapon'><span id='wName'>PISTOL</span><small id='wDmg'></small></div>
-  <div id='reload'>RELOAD</div>
-  <div id='fire'>FIRE</div>
-  <div id='zoom'>+</div>
+  <div id='weapon'><svg viewBox='0 0 24 24'><path d='M1 4h22v6H11l-1 3H9l-2 8H1l3-11-3-1z'/></svg><span id='wName'>PISTOL</span><small id='wDmg'></small></div>
+  <div id='reload'><svg viewBox='0 0 24 24'><path d='M12 4a8 8 0 017 4l2-2v7h-7l3-3a5 5 0 00-9-1H5a8 8 0 017-5zM3 11h7l-3 3a5 5 0 009 1h3a8 8 0 01-14 3l-2 2z'/></svg>RELOAD</div>
+  <div id='fire'><svg viewBox='0 0 24 24'><path d='M4 4c5 0 8 2 10 5l-5 5C6 12 4 9 4 4zm6 11l5-5 6 6-5 5z'/></svg></div>
+  <div id='zoom'><svg viewBox='0 0 24 24'><path d='M10 2a8 8 0 016 13l6 6-2 2-6-6A8 8 0 1110 2zm0 3a5 5 0 100 10 5 5 0 000-10z'/></svg>ZOOM</div>
+  <div id='bar'></div>
+  <div id='nade' class='item'><svg viewBox='0 0 24 24'><path d='M9 2h8v3h-3v2a7.500 7.500 0 11-4 0V5H9z'/></svg><span id='nadeN'>2</span></div>
+  <div id='med' class='item'><svg viewBox='0 0 24 24'><path d='M8 3h8v4h6v14H2V7h6zm2 2v2h4V5zm1 5v3H8v3h3v3h2v-3h3v-3h-3v-3z'/></svg><span id='medN'>1</span></div>
   <div id='zoomLabel'>ZOOM</div>
 </div>
 
@@ -152,6 +198,20 @@ const statusEl = document.getElementById('status');
 const flashEl = document.getElementById('flash');
 const targetBtn = document.getElementById('targetBtn');
 const board = document.getElementById('board');
+let nades = 2, meds = 1;
+function showItems() { document.getElementById('nadeN').textContent = nades; document.getElementById('medN').textContent = meds; }
+function useItem(kind) {
+  if (dead) return;
+  if (kind === 'nade') {
+    if (nades < 1) return;
+    if (!target) return showHit('AIM AT PLAYER');
+    if (online) { if (targetId && ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'item', item: kind, to: targetId })); }
+    else { nades -= 1; showHit('GRENADE -100'); enemyHp -= 100; if (enemyHp <= 0) { scoreA += 1; enemyHp = MAX_HP; sfxKill(); updateHud(); } }
+    initAudio(); sfxShot(WEAPONS[WEAPONS.length - 1]);
+  } else if (online && meds > 0 && ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'item', item: kind }));
+  showItems();
+}
+for (const kind of ['nade', 'med']) document.getElementById(kind).addEventListener('touchstart', e => { e.preventDefault(); useItem(kind); }, { passive: false });
 const feed = document.getElementById('feed');
 
 let running = false, online = false, dead = false, reloading = false, needPhone = false;
@@ -510,6 +570,28 @@ function updateStatus() {
   if (n < MIN_PLAYERS) setStatus('WAITING FOR PLAYERS (' + n + '/' + MIN_PLAYERS + ')');
   else setStatus('ROOM ' + roomCode + ' | ' + n + '/' + MAX_PLAYERS);
 }
+const lobby = document.getElementById('lobby');
+let started = false, resultUntil = 0, resultTitle = '';
+function renderLobby() {
+  const result = performance.now() < resultUntil;
+  lobby.style.display = online && (!started || result) ? 'flex' : 'none';
+  document.getElementById('lobbyTitle').textContent = result ? resultTitle : 'ROOM: ' + roomCode + '  (' + players.length + '/10)';
+  ['sideA', 'sideB'].forEach((id, team) => {
+    const box = document.getElementById(id);
+    box.textContent = '';
+    players.filter(p => p.team === team).sort((a, b) => b.score - a.score).forEach(p => {
+      const d = document.createElement('div');
+      d.textContent = p.name + (p.id === myId ? ' (তুমি)' : '') + (result || p.score || p.deaths ? '   K ' + p.score + '  D ' + p.deaths + '  W ' + p.wins : '');
+      box.appendChild(d);
+    });
+  });
+  const ready = players.some(p => p.team === 0) && players.some(p => p.team === 1);
+  const btn = document.getElementById('startBtn');
+  btn.style.display = result ? 'none' : 'block';
+  btn.textContent = ready ? 'START' : 'অন্য খেলোয়াড়ের অপেক্ষা...';
+}
+document.getElementById('startBtn').addEventListener('touchstart', e => { e.preventDefault(); initAudio(); if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'start' })); }, { passive: false });
+document.getElementById('leaveBtn').addEventListener('touchstart', e => { e.preventDefault(); location.reload(); }, { passive: false });
 function connect(room, name) {
   const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host;
   setStatus('CONNECTING...');
@@ -519,7 +601,7 @@ function connect(room, name) {
   ws.onclose = () => { if (running && online) setStatus('DISCONNECTED'); };
   ws.onerror = () => setStatus('SERVER ERROR');
 }
-function enemies() { return players.filter(p => p.id !== myId); }
+function enemies() { const me = players.find(p => p.id === myId); return players.filter(p => p.id !== myId && (!me || p.team !== me.team)); }
 function refreshTargetBtn() {
   const t = enemies().find(p => p.id === targetId);
   targetBtn.textContent = t ? 'TARGET: ' + t.name : 'NO TARGET';
@@ -569,9 +651,11 @@ function handleMsg(m) {
     endGame();
   } else if (m.t === 'state') {
     players = m.players;
+    started = m.started;
     const me = players.find(p => p.id === myId);
     if (me) {
       hp = me.hp; scoreA = me.score; scoreB = me.deaths;
+      nades = me.nades; meds = me.med; showItems();
       if (me.hp <= 0) dead = true;
       else if (dead) { dead = false; }
     }
@@ -579,7 +663,12 @@ function handleMsg(m) {
     renderBoard();
     updateStatus();
     updateHud();
+    renderLobby();
   } else if (m.t === 'round') {
+    resultTitle = m.final ? 'MATCH WINNER: ' + m.champ : 'ROUND ' + m.round + ' WINNER: ' + m.winner;
+    resultUntil = performance.now() + 3800;
+    renderLobby();
+    setTimeout(renderLobby, 3900);
     const msg = m.final ? 'MATCH WINNER: ' + m.champ : 'ROUND ' + m.round + ' WINNER: ' + m.winner;
     flashMsg(msg, 3800);
     showFeed(msg);
@@ -608,6 +697,7 @@ function startGame(isOnline, room, name) {
   needPhone = false;
   roomCode = room || '';
   hp = MAX_HP; enemyHp = MAX_HP; scoreA = 0; scoreB = 0;
+  nades = 2; meds = 1; showItems();
   zoomLevel = 1; weaponIdx = 0; dead = false; reloading = false; lastShot = 0;
   recoil = 0; flash = 0; gunDip = 0;
   ammo = WEAPONS.map(w => w.mag);
@@ -623,6 +713,7 @@ function startGame(isOnline, room, name) {
   updateStatus();
   updateWeaponUI(); updateHud();
   startCamera(); loadModel();
+  started = false; resultUntil = 0; lobby.style.display = 'none';
   if (online) connect(room, name);
   running = true;
   requestAnimationFrame(loop);
@@ -942,20 +1033,24 @@ let nextId = 1;
 function send(ws, obj) { if (ws.readyState === 1) ws.send(JSON.stringify(obj)); }
 function broadcast(room, obj) { for (const p of room.values()) send(p.ws, obj); }
 function pushState(room) {
-  const players = [...room.values()].map(p => ({ id: p.id, name: p.name, hp: p.hp, score: p.score, deaths: p.deaths, wins: p.wins || 0, round: room.round || 1 }));
-  broadcast(room, { t: 'state', players });
+  const players = [...room.values()].map(p => ({ team: p.team, id: p.id, name: p.name, hp: p.hp, score: p.score, deaths: p.deaths, wins: p.wins || 0, round: room.round || 1, nades: p.nades ?? 2, med: p.med ?? 1 }));
+  broadcast(room, { t: 'state', started: !!room.started, players });
 }
 
 function revive(room) {
-  for (const p of room.values()) { p.hp = MAX_HP; p.dead = false; }
+  for (const p of room.values()) { p.hp = MAX_HP; p.dead = false; p.nades = 2; p.med = 1; }
 }
 function checkRound(room) {
   if (room.pause) return;
-  const alive = [...room.values()].filter(p => !p.dead);
-  if (alive.length === room.size || alive.length > 1) return;
-  const winner = alive[0];
-  if (room.size < MIN_PLAYERS) { revive(room); pushState(room); return; }
-  if (winner) winner.wins = (winner.wins || 0) + 1;
+  const all = [...room.values()];
+  if (all.length < MIN_PLAYERS) { room.started = false; revive(room); pushState(room); return; }
+  // if one whole side has left, move one player across
+  if (all.every(p => p.team === all[0].team)) { all[0].team = 1 - all[0].team; revive(room); pushState(room); return; }
+  const aliveTeams = new Set(all.filter(p => !p.dead).map(p => p.team));
+  if (aliveTeams.size > 1) return;
+  const side = all.filter(p => aliveTeams.has(p.team));
+  side.forEach(p => { p.wins = (p.wins || 0) + 1; });
+  const winner = side.length ? { name: side.map(p => p.name).join(', ') } : null;
   const round = room.round || 1;
   const final = round >= 5;
   const best = Math.max(...[...room.values()].map(p => p.wins || 0));
@@ -1001,21 +1096,55 @@ wss.on('connection', ws => {
       if (!room) { room = new Map(); rooms.set(code, room); }
       if (room.size >= MAX_PLAYERS) return send(ws, { t: 'error', msg: 'Room full (max 10). Onno code din.' });
       me.name = String(m.name || 'Player').slice(0, 12);
+      { // join the side with fewer players (5 vs 5 at most)
+        const there = rooms.get(String(m.room || '').trim().toUpperCase()) || rooms.get(m.room);
+        const count = t => there ? [...there.values()].filter(p => p !== me && p.team === t).length : 0;
+        me.team = count(0) <= count(1) ? 0 : 1;
+      }
       me.code = code;
       room.set(me.id, me);
       send(ws, { t: 'joined', id: me.id });
       pushState(room);
     }
 
+    else if (m.t === 'start') {
+      const room = rooms.get(me.code);
+      if (!room || room.started) return;
+      const teams = new Set([...room.values()].map(p => p.team));
+      if (teams.size < 2) return;
+      room.started = true;
+      revive(room);
+      pushState(room);
+    }
+    else if (m.t === 'item') {
+      const room = rooms.get(me.code);
+      if (!room || !room.started || me.dead || room.pause || room.size < MIN_PLAYERS) return;
+      if (m.item === 'med' && (me.med ?? 1) > 0 && me.hp < MAX_HP) {
+        me.med = (me.med ?? 1) - 1;
+        me.hp = Math.min(MAX_HP, me.hp + 150);
+        pushState(room);
+      } else if (m.item === 'nade' && (me.nades ?? 2) > 0) {
+        const target = room.get(Number(m.to));
+        if (!target || target.team === me.team || target.dead) return;
+        me.nades = (me.nades ?? 2) - 1;
+        target.hp = Math.max(0, target.hp - 100);
+        target.hurtAt = Date.now();
+        const kill = target.hp === 0;
+        if (kill) { target.dead = true; target.deaths += 1; me.score += 1; }
+        broadcast(room, { t: 'hit', from: me.id, to: target.id, dmg: 100, head: false, kill, fromName: me.name, toName: target.name });
+        pushState(room);
+        if (kill) checkRound(room);
+      }
+    }
     else if (m.t === 'hit') {
       const room = rooms.get(me.code);
-      if (!room || me.dead || room.pause || room.size < MIN_PLAYERS) return;
+      if (!room || !room.started || me.dead || room.pause || room.size < MIN_PLAYERS) return;
       const now = Date.now();
       if (now - me.lastHit < 80) return;
       me.lastHit = now;
       const dmg = Math.min(Math.max(Number(m.dmg) || 0, 0), 400);
       const target = room.get(Number(m.to));
-      if (!target || target.id === me.id || target.dead || !dmg) return;
+      if (!target || target.team === me.team || target.dead || !dmg) return;
 
       target.hp -= dmg;
       target.hurtAt = now;
