@@ -908,7 +908,11 @@ const server = http.createServer((req, res) => {
     return res.end(MANIFEST);
   }
   if (path === '/icon-192.png' || path === '/icon-512.png') {
-    return require('fs').readFile(require('path').join(__dirname, path.slice(1)), (err, data) => {
+    // also accept "icon-192 (1).png", the name a phone gives a second download
+    const want = path.slice(1);
+    const copy = want.replace('.png', ' (1).png');
+    const name = require('fs').existsSync(require('path').join(__dirname, want)) ? want : copy;
+    return require('fs').readFile(require('path').join(__dirname, name), (err, data) => {
       res.writeHead(err ? 404 : 200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=3600' });
       res.end(err ? '' : data);
     });
