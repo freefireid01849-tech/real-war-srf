@@ -846,13 +846,13 @@ async function detectLoop() {
           const r = p.bbox[2] / p.bbox[3];
           return r >= PHONE_RATIO_MIN && r <= PHONE_RATIO_MAX;
         });
-        persons = np; personsAt = now;
+        if (np.length) { persons = np; personsAt = now; } else if (now - personsAt > HOLD_MS) persons = [];
         if (nph.length) { phones = nph; phonesAt = now; } else if (now - phonesAt > PHONE_HOLD_MS) phones = [];
       } catch (e) {}
       detecting = false;
       spent = performance.now() - began;
     }
-    await new Promise(r => setTimeout(r, Math.min(350, Math.max(90, spent))));
+    await new Promise(r => setTimeout(r, Math.min(150, Math.max(40, spent * 0.4))));
   }
 }
 function hasPhone(p) {
@@ -874,7 +874,7 @@ function checkPerson() {
   for (const p of persons) {
     if (needPhone && !hasPhone(p)) continue;
     const x = p.bbox[0], y = p.bbox[1], w = p.bbox[2], h = p.bbox[3];
-    if (cx >= x + w * 0.2 && cx <= x + w * 0.8 && cy >= y + h * 0.05 && cy <= y + h * 0.95) {
+    if (cx >= x - w * 0.05 && cx <= x + w * 1.05 && cy >= y && cy <= y + h) {
       if (!best || p.score > best.score) best = p;
     }
   }
