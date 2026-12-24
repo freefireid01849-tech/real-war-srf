@@ -12,7 +12,7 @@ const HTML = `<!DOCTYPE html>
 <html lang='en'>
 <head>
 <meta charset='UTF-8'>
-<meta name='viewport' content='width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no'>
+<meta name='viewport' content='width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover'>
 <title>Real Wars</title>
 <script src='https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js' defer></script>
 <script src='https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js' defer></script>
@@ -73,9 +73,11 @@ const HTML = `<!DOCTYPE html>
     #splash::before { content: ''; position: absolute; inset: -100vmax; background: #05080f; z-index: -1; }
   }
   /* main menu artwork, 16:9, with the buttons in its bottom corners */
-  #menu { --mw: 100vw; --mh: 100vh; --bw: min(var(--mw), calc(var(--mh) * 1.7778)); background: #000 url('/menu-bg.jpg') center / contain no-repeat; }
+  #menu { --mw: 100vw; --mh: 100vh; --bw: min(var(--mw), calc(var(--mh) * 1.7778)); background: #000; isolation: isolate; overflow: hidden; }
   @media (orientation: portrait) { #menu { --mw: 100vh; --mh: 100vw; } }
   #menu h1, #menu .sub { display: none; }
+  #menu::before { content: ''; position: absolute; inset: -30px; z-index: -2; background: url('/menu-bg.jpg') center / cover; filter: blur(16px) brightness(0.4); }
+  #menu::after { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: url('/menu-bg.jpg') center / contain no-repeat; }
   #menu .btn { position: absolute; margin: 0; padding: 0; width: calc(var(--bw) * 0.17); height: calc(var(--bw) * 0.065); bottom: calc((var(--mh) - var(--bw) * 0.5625) / 2 + var(--bw) * 0.02); display: flex; align-items: center; justify-content: center; font: 800 calc(var(--bw) * 0.019) Arial, sans-serif; border: 2px solid #6dff1a; border-radius: 0; clip-path: polygon(10% 0, 100% 0, 100% 70%, 90% 100%, 0 100%, 0 30%); }
   #menu #btnMulti { left: calc((var(--mw) - var(--bw)) / 2 + var(--bw) * 0.015); background: linear-gradient(#8dff2a, #2f9e00); color: #071200; box-shadow: none; }
   #menu #btnTest { right: calc((var(--mw) - var(--bw)) / 2 + var(--bw) * 0.015); background: linear-gradient(#232b23, #080b08); color: #fff; }
@@ -86,7 +88,7 @@ const HTML = `<!DOCTYPE html>
 
 <div id='menu'>
   <style>
-    #modes { position: absolute; display: flex; gap: calc(var(--bw) * 0.008); left: calc((var(--mw) - var(--bw)) / 2 + var(--bw) * 0.282); width: calc(var(--bw) * 0.436); height: calc(var(--bw) * 0.04); bottom: calc((var(--mh) - var(--bw) * 0.5625) / 2 + var(--bw) * 0.065); font: bold calc(var(--bw) * 0.0145) Arial, sans-serif; }
+    #modes { position: absolute; display: flex; gap: calc(var(--bw) * 0.008); left: calc((var(--mw) - var(--bw)) / 2 + var(--bw) * 0.282); width: calc(var(--bw) * 0.436); height: calc(var(--bw) * 0.04); bottom: calc((var(--mh) - var(--bw) * 0.5625) / 2 + var(--bw) * 0.065); font: bold calc(var(--bw) * 0.012) Arial, sans-serif; }
     #modes div { flex: 1; display: flex; align-items: center; justify-content: center; border: 2px solid; border-radius: 5px; background: rgba(0,0,0,0.7); }
     #mRed { color: #e0607a; } #mBlue { color: #d9a86c; } #mPerson { color: #ddd; }
     #modes #mRed.on { background: #800000; color: #fff; } #modes #mBlue.on { background: #8b5a2b; color: #fff; } #modes #mPerson.on { background: #2e8b22; color: #fff; }
@@ -191,7 +193,7 @@ const MODEL_BASE = 'lite_mobilenet_v2';
 const MIN_SCORE = 0.5;
 const CROSS_TOL = 14;
 const GRACE = 700;
-const HOLD_MS = 500, PHONE_HOLD_MS = 1500;
+const HOLD_MS = 250, PHONE_HOLD_MS = 1500;
 const HEAD_RATIO = 0.2, HEAD_MULT = 1.5;
 const MIN_PHONE_SCORE = 0.15;
 const PHONE_RATIO_MIN = 1.1, PHONE_RATIO_MAX = 3.0;
@@ -261,8 +263,7 @@ function resize() {
   const portrait = window.innerHeight > window.innerWidth;
   const aw = portrait ? window.innerHeight : window.innerWidth;
   const ah = portrait ? window.innerWidth : window.innerHeight;
-  let w = aw, h = w * 9 / 16;
-  if (h > ah) { h = ah; w = h * 16 / 9; }
+  const w = aw, h = ah;                                    // fill the whole screen
   gameEl.style.width = w + 'px';
   gameEl.style.height = h + 'px';
   gameEl.style.transform = portrait ? 'translate(-50%, -50%) rotate(90deg)' : 'translate(-50%, -50%)';
@@ -554,7 +555,8 @@ let lastP = 0;
 function drawPhotoGun(key, W, H, p) {
   const L = LAYOUT[key] || LAYOUT.gun;
   const s = H * L.k / (key === 'gun' ? L.h : 932);
-  const mx = W / 2 + L.x * H + recoil * 0.012 * H;
+  const extra = key === 'gun-pistol' ? 0 : Math.max(0, W - H * 16 / 9) / 2;
+  const mx = W / 2 + L.x * H + extra + recoil * 0.012 * H;
   const my = H * L.y + recoil * 0.028 * H;
   const left = mx - L.mx * s, top = my - L.my * s;
   muzzle.x = mx; muzzle.y = my;
@@ -727,10 +729,15 @@ function loadModel() {
   if (!modelJob) modelJob = (async () => {
     try {
       await tf.ready();
-      model = await cocoSsd.load({ base: MODEL_BASE });
+      model = await cocoSsd.load({ base: 'mobilenet_v2' });
+      const test = document.createElement('canvas'); test.width = 480; test.height = 270;
+      await model.detect(test);                            // first run warms the phone up
+      const t0 = performance.now();
+      await model.detect(test);
+      if (performance.now() - t0 > 180) { model.dispose(); model = await cocoSsd.load({ base: MODEL_BASE }); }
       // body shape model: optional, the game still works with boxes if it fails
       if (window.bodyPix) bodyPix.load({ architecture: 'MobileNetV1', outputStride: 16, multiplier: 0.5, quantBytes: 2 })
-        .then(m => { bodyModel = m; }).catch(() => {});
+        .then(m => { bodyModel = m; aiStatus.textContent = 'AI READY+'; }).catch(() => {});
       aiStatus.textContent = 'AI READY';
       aiStatus.style.color = '#3dff6b';
     } catch (e) {
@@ -745,7 +752,7 @@ function loadModel() {
 // ---------- CAMERA ----------
 async function startCamera() {
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } }, audio: false });
     cam.srcObject = stream;
   } catch (e) { alert('Camera could not start. Please allow camera access.'); }
 }
@@ -1059,7 +1066,7 @@ async function readParts(preds) {
   const near = preds.some(p => p.class === 'person' && p.score >= MIN_SCORE && cx >= p.bbox[0] && cx <= p.bbox[0] + p.bbox[2] && cy >= p.bbox[1] && cy <= p.bbox[1] + p.bbox[3]);
   if (!bodyModel || !near) return null;
   try {
-    const seg = await bodyModel.segmentPersonParts(small, { internalResolution: 'low', segmentationThreshold: 0.6 });
+    const seg = await bodyModel.segmentPersonParts(small, { internalResolution: 'low', segmentationThreshold: 0.7 });
     centrePart = -1;
     for (const [dx, dy] of [[0, 0], [-4, 0], [4, 0], [0, -4], [0, 4]]) {
       const part = seg.data[(Math.round(cy) + dy) * seg.width + Math.round(cx) + dx];
@@ -1078,7 +1085,7 @@ async function detectLoop() {
       const began = performance.now();
       try {
         // camera stays sharp; the AI reads a small copy
-        const k = Math.min(1, 640 / cam.videoWidth);
+        const k = Math.min(1, 480 / cam.videoWidth);
         small.width = Math.round(cam.videoWidth * k); small.height = Math.round(cam.videoHeight * k);
         small.getContext('2d').drawImage(cam, 0, 0, small.width, small.height);
         const preds = await model.detect(small, 20, 0.15);
@@ -1097,7 +1104,7 @@ async function detectLoop() {
       detecting = false;
       spent = performance.now() - began;
     }
-    await new Promise(r => setTimeout(r, Math.min(150, Math.max(40, spent * 0.4))));
+    await new Promise(r => setTimeout(r, Math.min(160, Math.max(60, spent * 0.6))));
   }
 }
 function hasPhone(p) {
@@ -1120,7 +1127,7 @@ function checkPerson() {
     if (needPhone && !hasPhone(p)) continue;
     if (!allowed(p)) continue;
     const x = p.bbox[0], y = p.bbox[1], w = p.bbox[2], h = p.bbox[3];
-    if (cx >= x - w * 0.05 && cx <= x + w * 1.05 && cy >= y && cy <= y + h) {
+    if (cx >= x + w * (centrePart === null ? 0.15 : 0) && cx <= x + w * (centrePart === null ? 0.85 : 1) && cy >= y && cy <= y + h) {
       if (!best || p.score > best.score) best = p;
     }
   }
