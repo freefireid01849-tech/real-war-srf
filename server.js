@@ -16,6 +16,7 @@ const HTML = `<!DOCTYPE html>
 <title>Real Wars</title>
 <script src='https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js' defer></script>
 <script src='https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js' defer></script>
+<script src='https://cdn.jsdelivr.net/npm/@tensorflow-models/body-pix@2.2.1/dist/body-pix.min.js' defer></script>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
   html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font-family: Arial, sans-serif; color: #fff; touch-action: none; }
@@ -78,10 +79,19 @@ const HTML = `<!DOCTYPE html>
   #menu .btn { position: absolute; margin: 0; padding: 0; width: calc(var(--bw) * 0.17); height: calc(var(--bw) * 0.065); bottom: calc((var(--mh) - var(--bw) * 0.5625) / 2 + var(--bw) * 0.02); display: flex; align-items: center; justify-content: center; font: 800 calc(var(--bw) * 0.019) Arial, sans-serif; border: 2px solid #6dff1a; border-radius: 0; clip-path: polygon(10% 0, 100% 0, 100% 70%, 90% 100%, 0 100%, 0 30%); }
   #menu #btnMulti { left: calc((var(--mw) - var(--bw)) / 2 + var(--bw) * 0.015); background: linear-gradient(#8dff2a, #2f9e00); color: #071200; box-shadow: none; }
   #menu #btnTest { right: calc((var(--mw) - var(--bw)) / 2 + var(--bw) * 0.015); background: linear-gradient(#232b23, #080b08); color: #fff; }
+  #lobby .side { border-color: #d9a86c !important; background: rgba(139,90,43,0.55) !important; }
+  #lobby .side.red { border-color: #e0607a !important; background: rgba(128,0,0,0.6) !important; }
 </style>
 <div id='splash'><h1>REAL WARS</h1><div class='track'><div class='fill'></div></div><div>LOADING...</div></div>
 
 <div id='menu'>
+  <style>
+    #modes { position: absolute; display: flex; gap: calc(var(--bw) * 0.008); left: calc((var(--mw) - var(--bw)) / 2 + var(--bw) * 0.282); width: calc(var(--bw) * 0.436); height: calc(var(--bw) * 0.04); bottom: calc((var(--mh) - var(--bw) * 0.5625) / 2 + var(--bw) * 0.065); font: bold calc(var(--bw) * 0.0145) Arial, sans-serif; }
+    #modes div { flex: 1; display: flex; align-items: center; justify-content: center; border: 2px solid; border-radius: 5px; background: rgba(0,0,0,0.7); }
+    #mRed { color: #e0607a; } #mBlue { color: #d9a86c; } #mPerson { color: #ddd; }
+    #modes #mRed.on { background: #800000; color: #fff; } #modes #mBlue.on { background: #8b5a2b; color: #fff; } #modes #mPerson.on { background: #2e8b22; color: #fff; }
+  </style>
+  <div id='modes'><div id='mRed'></div><div id='mBlue'></div><div id='mPerson'></div></div>
   <h1>REAL WARS</h1>
   <div class='sub'>AR BATTLE</div>
   <div class='btn primary' id='btnMulti'>MULTIPLAYER</div>
@@ -131,7 +141,7 @@ const HTML = `<!DOCTYPE html>
     #startBtn { padding: 9px 36px; border-radius: 6px; background: #6dff1a; color: #071200; }
     #leaveBtn { position: absolute; top: 8px; left: 8px; padding: 6px 14px; border: 2px solid #fff; border-radius: 6px; }
   </style>
-  <div id='lobby'><div id='leaveBtn'>BACK</div><div id='lobbyTitle'></div><div><span style='color:#35d4ff'>BLUE TEAM</span> &nbsp;/&nbsp; <span style='color:#ff5b5b'>RED TEAM</span></div><div class='row'><div class='side' id='sideA'></div><div class='vs'>VS</div><div class='side red' id='sideB'></div></div><div id='startBtn'></div></div>
+  <div id='lobby'><div id='leaveBtn'>BACK</div><div id='lobbyTitle'></div><div><span style='color:#d9a86c'>BROWN TEAM</span> &nbsp;/&nbsp; <span style='color:#e0607a'>MAROON TEAM</span></div><div class='row'><div class='side' id='sideA'></div><div class='vs'>VS</div><div class='side red' id='sideB'></div></div><div id='startBtn'></div></div>
   <video id='cam' autoplay playsinline muted></video>
   <canvas id='canvas'></canvas>
   <div id='flash'></div>
@@ -152,14 +162,7 @@ const HTML = `<!DOCTYPE html>
   <div id='fire'><svg viewBox='0 0 24 24'><path d='M4 4c5 0 8 2 10 5l-5 5C6 12 4 9 4 4zm6 11l5-5 6 6-5 5z'/></svg></div>
   <div id='zoom'><svg viewBox='0 0 24 24'><path d='M10 2a8 8 0 016 13l6 6-2 2-6-6A8 8 0 1110 2zm0 3a5 5 0 100 10 5 5 0 000-10z'/></svg>ZOOM</div>
   <div id='bar'></div>
-  <style>
-    #modes { position: absolute; right: 9px; top: 100px; z-index: 4; display: flex; flex-direction: column; gap: 4px; font: bold 11px Arial, sans-serif; }
-    #modes div { width: 96px; padding: 5px 0; text-align: center; border: 2px solid; border-radius: 5px; background: rgba(0,0,0,0.6); opacity: 0.55; }
-    #modes div.on { opacity: 1; }
-    #mRed { color: #ff4b4b; } #mBlue { color: #35b8ff; } #mPerson { color: #fff; }
-    #modes #mRed.on { background: #a01212; color: #fff; } #modes #mBlue.on { background: #0b4f9c; color: #fff; } #modes #mPerson.on { background: #2e7d22; }
-  </style>
-  <div id='modes'><div id='mRed'></div><div id='mBlue'></div><div id='mPerson'></div></div>
+
   <div id='nade' class='item'><svg viewBox='0 0 24 24'><path d='M9 2h8v3h-3v2a7.500 7.500 0 11-4 0V5H9z'/></svg><span id='nadeN'>2</span></div>
   <div id='med' class='item'><svg viewBox='0 0 24 24'><path d='M8 3h8v4h6v14H2V7h6zm2 2v2h4V5zm1 5v3H8v3h3v3h2v-3h3v-3h-3v-3z'/></svg><span id='medN'>1</span></div>
   <div id='zoomLabel'>ZOOM</div>
@@ -206,17 +209,24 @@ const statusEl = document.getElementById('status');
 const flashEl = document.getElementById('flash');
 const targetBtn = document.getElementById('targetBtn');
 const board = document.getElementById('board');
-let nades = 2, meds = 1, bandStart = 0;
+let nades = 2, meds = 1, bandStart = 0, nadeStart = 0;
 function showItems() { document.getElementById('nadeN').textContent = nades; document.getElementById('medN').textContent = meds; }
 function useItem(kind) {
-  if (dead) { bandStart = 0; return; }
-  if (bandStart) return;
+  if (dead) { bandStart = 0; nadeStart = 0; return; }
+  if (bandStart || nadeStart) return;
   if (kind === 'nade') {
-    if (nades < 1) return;
+    if (nades < 1 || reloading) return;
     if (!target) return showHit('AIM AT PLAYER');
-    if (online) { if (targetId && ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'item', item: kind, to: targetId })); }
-    else { nades -= 1; showHit('GRENADE -100'); enemyHp -= 100; if (enemyHp <= 0) { scoreA += 1; enemyHp = MAX_HP; sfxKill(); updateHud(); } }
-    initAudio(); sfxShot(WEAPONS[WEAPONS.length - 1]);
+    const mine = nadeStart = performance.now(), aimedAt = targetId;
+    firing = false;
+    initAudio();
+    setTimeout(() => {                                     // explosion
+      if (nadeStart !== mine || dead) return;
+      sfxShot(WEAPONS[WEAPONS.length - 1]);
+      if (online) { if (aimedAt && ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'item', item: 'nade', to: aimedAt })); }
+      else { nades -= 1; showItems(); showHit('GRENADE -100'); enemyHp -= 100; if (enemyHp <= 0) { scoreA += 1; enemyHp = MAX_HP; sfxKill(); updateHud(); } }
+    }, 1100);
+    setTimeout(() => { if (nadeStart === mine) nadeStart = 0; }, 1500);
   } else if (meds > 0 && !bandStart && !reloading) {
     if (online && hp >= MAX_HP) return showHit('HP FULL');
     const mine = bandStart = performance.now();
@@ -534,7 +544,47 @@ function drawSight(W, H) {
   muzzle.x = W / 2; muzzle.y = H * 0.7;
   if (flash > 0) flashAt(W / 2, H * 0.66, H * 0.025);
 }
+function grenade(x, y, r) {
+  ctx.fillStyle = '#4f6b2a'; ctx.beginPath(); ctx.ellipse(x, y, r * 0.8, r, 0, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#25330f'; ctx.lineWidth = r * 0.08;
+  for (const k of [-0.4, 0, 0.4]) { ctx.beginPath(); ctx.moveTo(x - r * 0.75, y + r * k); ctx.lineTo(x + r * 0.75, y + r * k); ctx.stroke(); }
+  ctx.beginPath(); ctx.ellipse(x, y, r * 0.32, r, 0, 0, 7); ctx.stroke();
+  ctx.fillStyle = '#9aa0a8'; ctx.fillRect(x - r * 0.3, y - r * 1.3, r * 0.6, r * 0.38); ctx.fillRect(x + r * 0.2, y - r * 1.3, r * 0.65, r * 0.16);
+}
+// gun goes down, a hand brings the grenade and throws it, it explodes, the gun comes back
 function drawGun(W, H) {
+  if (!nadeStart) return drawWeapon(W, H);
+  const p = Math.min(1, (performance.now() - nadeStart) / 1500);
+  cross.style.opacity = 1;
+  if (p < 0.15 || p > 0.85) {
+    const k = p < 0.15 ? p / 0.15 : (1 - p) / 0.15;
+    ctx.save(); ctx.translate(0, H * 0.7 * k); drawWeapon(W, H); ctx.restore();
+    return;
+  }
+  const u = H / 440;
+  ctx.save(); ctx.translate(W / 2, H); ctx.scale(u, u);
+  if (p < 0.6) {                                           // raise and pull back
+    const up = Math.min(1, (p - 0.15) / 0.2), back = Math.max(0, (p - 0.4) / 0.2);
+    const x = 90 + 70 * back, y = 60 - 180 * up + 50 * back;
+    arm(x + 14, y + 26, 250, 90);
+    grenade(x, y - 22, 34);
+    hand(x, y + 6);
+  } else {                                                 // arm swings forward, grenade flies
+    const t = Math.min(1, (p - 0.6) / 0.13), x = 160 - 110 * t, y = -70 - 70 * t + 260 * Math.max(0, p - 0.73) * 5;
+    arm(x + 14, y + 26, 260, 90);
+    hand(x, y);
+    const f = Math.min(1, (p - 0.62) / 0.11);
+    if (f > 0 && p < 0.73) grenade(x * (1 - f), y - (y + 220) * f - 60 * Math.sin(Math.PI * f), 34 - 24 * f);
+  }
+  ctx.restore();
+  if (p >= 0.73) {                                         // explosion at the crosshair
+    const e = (p - 0.73) / 0.12;
+    ctx.globalAlpha = Math.max(0, 1 - e * 0.6);
+    flashAt(W / 2, H / 2, H * (0.06 + 0.2 * e));
+    ctx.globalAlpha = 1;
+  }
+}
+function drawWeapon(W, H) {
   if (bandStart) { cross.style.opacity = 1; return drawBandage(W, H, Math.min(1, (performance.now() - bandStart) / 3000)); }
   const name = WEAPONS[weaponIdx].name;
   const w = WEAPONS[weaponIdx];
@@ -598,6 +648,9 @@ function loadModel() {
     try {
       await tf.ready();
       model = await cocoSsd.load({ base: MODEL_BASE });
+      // body shape model: optional, the game still works with boxes if it fails
+      if (window.bodyPix) bodyPix.load({ architecture: 'MobileNetV1', outputStride: 16, multiplier: 0.5, quantBytes: 2 })
+        .then(m => { bodyModel = m; }).catch(() => {});
       aiStatus.textContent = 'AI READY';
       aiStatus.style.color = '#3dff6b';
     } catch (e) {
@@ -712,7 +765,6 @@ function handleMsg(m) {
     if (me) {
       hp = me.hp; scoreA = me.score; scoreB = me.deaths;
       nades = me.nades; meds = me.med; showItems();
-      presetModes(me.team);
       if (me.hp <= 0) dead = true;
       else if (dead) { dead = false; }
     }
@@ -733,7 +785,7 @@ function handleMsg(m) {
     if (m.to === myId) {
       flashHurt(); sfxHurt();
       if (navigator.vibrate) navigator.vibrate(120);
-      if (m.kill) { dead = true; bandStart = 0; flashMsg('YOU DIED', 3000); }
+      if (m.kill) { dead = true; bandStart = 0; nadeStart = 0; flashMsg('YOU DIED', 3000); }
     }
     if (m.kill) {
       showFeed(m.fromName + ' killed ' + m.toName);
@@ -754,7 +806,7 @@ function startGame(isOnline, room, name) {
   needPhone = false;
   roomCode = room || '';
   hp = MAX_HP; enemyHp = MAX_HP; scoreA = 0; scoreB = 0;
-  nades = 2; meds = 1; bandStart = 0; showItems();
+  nades = 2; meds = 1; bandStart = 0; nadeStart = 0; showItems();
   zoomLevel = 1; weaponIdx = 0; dead = false; reloading = false; lastShot = 0;
   recoil = 0; flash = 0; gunDip = 0;
   ammo = WEAPONS.map(w => w.mag);
@@ -770,7 +822,6 @@ function startGame(isOnline, room, name) {
   updateStatus();
   updateWeaponUI(); updateHud();
   startCamera(); loadModel();
-  presetTeam = undefined; presetModes(null);
   started = false; resultUntil = 0; lobby.style.display = 'none';
   if (online) connect(room, name);
   running = true;
@@ -839,7 +890,7 @@ document.getElementById('weapon').addEventListener('touchstart', e => {
 }, { passive: false });
 
 function startReload() {
-  if (reloading || dead || bandStart) return;
+  if (reloading || dead || bandStart || nadeStart) return;
   const w = WEAPONS[weaponIdx];
   if (ammo[weaponIdx] >= w.mag) return;
   reloading = true;
@@ -885,39 +936,58 @@ document.getElementById('zoom').addEventListener('touchstart', e => {
 // ---------- DETECTION ----------
 const small = document.createElement('canvas');
 const modes = { red: false, blue: false, person: true };
-let presetTeam = null;
+try { Object.assign(modes, JSON.parse(localStorage.getItem('modes'))); } catch (e) {}
 function showModes() {
-  for (const [k, id, label] of [['red', 'mRed', 'RED'], ['blue', 'mBlue', 'BLUE'], ['person', 'mPerson', 'PERSON']]) {
+  for (const [k, id, label] of [['red', 'mRed', 'MAROON TEAM'], ['blue', 'mBlue', 'BROWN TEAM'], ['person', 'mPerson', 'PERSON']]) {
     const el = document.getElementById(id);
     el.textContent = label + (modes[k] ? ' ON' : ' OFF');
     el.className = modes[k] ? 'on' : '';
   }
 }
 for (const [k, id] of [['red', 'mRed'], ['blue', 'mBlue'], ['person', 'mPerson']])
-  document.getElementById(id).addEventListener('touchstart', e => { e.preventDefault(); modes[k] = !modes[k]; showModes(); }, { passive: false });
-// when a team is given: aim at the other team's colour (team 0 = blue, 1 = red)
-function presetModes(team) {
-  if (team === presetTeam) return;
-  presetTeam = team;
-  modes.red = team === 0; modes.blue = team === 1; modes.person = team === null;
-  showModes();
-}
+  document.getElementById(id).addEventListener('touchstart', e => { e.preventDefault(); modes[k] = !modes[k]; try { localStorage.setItem('modes', JSON.stringify(modes)); } catch (x) {} showModes(); }, { passive: false });
 // look at the chest area of a person and see whether it is mostly red or blue
-function shirtColour(box) {
-  const x = Math.max(0, Math.round(box[0] + box[2] * 0.3)), y = Math.max(0, Math.round(box[1] + box[3] * 0.22));
-  const w = Math.min(small.width - x, Math.round(box[2] * 0.4)), h = Math.min(small.height - y, Math.round(box[3] * 0.3));
-  if (w < 2 || h < 2) return {};
-  const d = small.getContext('2d').getImageData(x, y, w, h).data;
-  let red = 0, blue = 0;
-  for (let i = 0; i < d.length; i += 4) {
-    const r = d[i], g = d[i + 1], b = d[i + 2], max = Math.max(r, g, b), diff = max - Math.min(r, g, b);
-    if (max < 50 || diff < max * 0.45) continue;
-    const hue = (max === r ? (g - b) / diff : max === g ? 2 + (b - r) / diff : 4 + (r - g) / diff) * 60;
-    if (hue > -15 && hue < 12) red++;
-    else if (hue > 195 && hue < 250) blue++;
-  }
-  const n = d.length / 4;
-  return { red: red / n > 0.25, blue: blue / n > 0.25 };
+let bodyModel = null, centrePart = null;   // part under the crosshair: -1 = not on a body, 0-1 face, null = unknown
+// chest colour of a person: maroon (red switch) or brown / badami (blue switch)
+function shirtColour(box, parts) {
+  const x0 = Math.max(0, Math.round(box[0])), y0 = Math.max(0, Math.round(box[1]));
+  const w = Math.min(small.width - x0, Math.round(box[2])), h = Math.min(small.height - y0, Math.round(box[3]));
+  if (w < 6 || h < 6) return {};
+  const d = small.getContext('2d').getImageData(x0, y0, w, h).data;
+  const count = useParts => {
+    let n = 0, red = 0, blue = 0;
+    for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) {
+      if (useParts) { const part = parts[(y0 + y) * small.width + x0 + x]; if (part !== 12 && part !== 13) continue; }
+      else if (x < w * 0.3 || x > w * 0.7 || y < h * 0.22 || y > h * 0.52) continue;
+      const i = (y * w + x) * 4, r = d[i], g = d[i + 1], b = d[i + 2];
+      const max = Math.max(r, g, b), diff = max - Math.min(r, g, b);
+      n++;
+      if (max < 35 || diff < max * 0.3) continue;
+      const hue = (max === r ? (g - b) / diff : max === g ? 2 + (b - r) / diff : 4 + (r - g) / diff) * 60;
+      if (hue > -30 && hue < 12 && diff > max * 0.45 && max < 190) red++;
+      else if (hue >= 14 && hue < 42 && max < 200) blue++;
+    }
+    return { n: n, red: n > 0 && red / n > 0.25, blue: n > 0 && blue / n > 0.25 };
+  };
+  let c = parts ? count(true) : { n: 0 };
+  if (c.n < 20) c = count(false);
+  return { red: c.red, blue: c.blue };
+}
+// is the crosshair on the body itself, and on which part?
+async function readParts(preds) {
+  centrePart = null;
+  const cx = small.width / 2, cy = small.height / 2;
+  const near = preds.some(p => p.class === 'person' && p.score >= MIN_SCORE && cx >= p.bbox[0] && cx <= p.bbox[0] + p.bbox[2] && cy >= p.bbox[1] && cy <= p.bbox[1] + p.bbox[3]);
+  if (!bodyModel || !near) return null;
+  try {
+    const seg = await bodyModel.segmentPersonParts(small, { internalResolution: 'low', segmentationThreshold: 0.6 });
+    centrePart = -1;
+    for (const [dx, dy] of [[0, 0], [-4, 0], [4, 0], [0, -4], [0, 4]]) {
+      const part = seg.data[(Math.round(cy) + dy) * seg.width + Math.round(cx) + dx];
+      if (part >= 0) { centrePart = part; break; }
+    }
+    return seg.data;
+  } catch (e) { return null; }
 }
 function allowed(p) { return modes.person || (modes.red && p.red) || (modes.blue && p.blue); }
 showModes();
@@ -933,7 +1003,8 @@ async function detectLoop() {
         small.width = Math.round(cam.videoWidth * k); small.height = Math.round(cam.videoHeight * k);
         small.getContext('2d').drawImage(cam, 0, 0, small.width, small.height);
         const preds = await model.detect(small, 20, 0.15);
-        preds.forEach(p => { if (p.class === 'person') Object.assign(p, shirtColour(p.bbox)); p.bbox = p.bbox.map(v => v / k); });
+        const parts = await readParts(preds);
+        preds.forEach(p => { if (p.class === 'person') Object.assign(p, shirtColour(p.bbox, parts)); p.bbox = p.bbox.map(v => v / k); });
         const now = performance.now();
         const np = preds.filter(p => p.class === 'person' && p.score >= MIN_SCORE);
         const nph = preds.filter(p => {
@@ -974,8 +1045,8 @@ function checkPerson() {
       if (!best || p.score > best.score) best = p;
     }
   }
-  if (!best) return null;
-  const head = cy < best.bbox[1] + best.bbox[3] * HEAD_RATIO;
+  if (!best || centrePart === -1) return null;
+  const head = centrePart === null ? cy < best.bbox[1] + best.bbox[3] * HEAD_RATIO : centrePart < 2;
   return { head: head };
 }
 
@@ -986,7 +1057,7 @@ fireBtn.addEventListener('touchend', () => { firing = false; });
 fireBtn.addEventListener('touchcancel', () => { firing = false; });
 
 function shoot(time) {
-  if (dead || reloading || bandStart) return;
+  if (dead || reloading || bandStart || nadeStart) return;
   const w = WEAPONS[weaponIdx];
   if (time - lastShot < w.delay) return;
   if (ammo[weaponIdx] <= 0) { startReload(); return; }
@@ -1197,7 +1268,7 @@ wss.on('connection', ws => {
         const count = t => there ? [...there.values()].filter(p => p !== me && p.team === t).length : 0;
         me.team = count(0) <= count(1) ? 0 : 1;
       }
-      me.code = code;
+      me.code = code;l
       room.set(me.id, me);
       send(ws, { t: 'joined', id: me.id });
       pushState(room);
