@@ -16,7 +16,7 @@ const HTML = `<!DOCTYPE html>
 <title>Real Wars</title>
 <script src='https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js' defer></script>
 <script src='https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js' defer></script>
-<script src='https://cdn.jsdelivr.net/npm/@tensorflow-models/body-pix@2.2.1/dist/body-pix.min.js' defer></script>
+<script src='https://cdn.jsdelivr.net/npm/@tensorflow-models/body-pix@2.2.1/dist/body-pix.min.umd.js' defer></script>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
   html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font-family: Arial, sans-serif; color: #fff; touch-action: none; }
@@ -83,6 +83,9 @@ const HTML = `<!DOCTYPE html>
   #menu #btnTest { right: calc((var(--mw) - var(--bw)) / 2 + var(--bw) * 0.015); background: linear-gradient(#232b23, #080b08); color: #fff; }
   #lobby .side { border-color: #d9a86c !important; background: rgba(139,90,43,0.55) !important; }
   #lobby .side.red { border-color: #e0607a !important; background: rgba(128,0,0,0.6) !important; }
+  /* no long-press menu, selection or picture-in-picture */
+  * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  video, canvas, img { pointer-events: none; }
 </style>
 <div id='splash'><h1>REAL WARS</h1><div class='track'><div class='fill'></div></div><div>LOADING...</div></div>
 
@@ -736,8 +739,9 @@ function loadModel() {
       await model.detect(test);
       if (performance.now() - t0 > 180) { model.dispose(); model = await cocoSsd.load({ base: MODEL_BASE }); }
       // body shape model: optional, the game still works with boxes if it fails
-      if (window.bodyPix) bodyPix.load({ architecture: 'MobileNetV1', outputStride: 16, multiplier: 0.5, quantBytes: 2 })
-        .then(m => { bodyModel = m; aiStatus.textContent = 'AI READY+'; }).catch(() => {});
+      const bp = window['body-pix'] || window.bodyPix;       // the library's global name has a hyphen
+      if (bp) bp.load({ architecture: 'MobileNetV1', outputStride: 16, multiplier: 0.5, quantBytes: 2 })
+        .then(m => { bodyModel = m; aiStatus.textContent = 'AI READY+'; }).catch(e => console.log('body model failed', e));
       aiStatus.textContent = 'AI READY';
       aiStatus.style.color = '#3dff6b';
     } catch (e) {
@@ -767,6 +771,13 @@ function updateStatus() {
   else setStatus('ROOM ' + roomCode + ' | ' + n + '/' + MAX_PLAYERS);
 }
 const lobby = document.getElementById('lobby');
+document.addEventListener('contextmenu', e => e.preventDefault());
+document.getElementById('cam').setAttribute('disablepictureinpicture', '');
+// tap a side in the lobby to move to that team
+['sideA', 'sideB'].forEach((id, team) => document.getElementById(id).addEventListener('touchstart', e => {
+  e.preventDefault();
+  if (!started && ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'team', team: team }));
+}, { passive: false }));
 let started = false, resultUntil = 0, resultTitle = '';
 function renderLobby() {
   const result = performance.now() < resultUntil;
@@ -775,6 +786,11 @@ function renderLobby() {
   ['sideA', 'sideB'].forEach((id, team) => {
     const box = document.getElementById(id);
     box.textContent = '';
+    if (!result && !players.some(p => p.id === myId && p.team === team)) {
+      const hint = document.createElement('div');
+      hint.textContent = 'TAP TO JOIN'; hint.style.opacity = '0.6';
+      box.appendChild(hint);
+    }
     players.filter(p => p.team === team).sort((a, b) => b.score - a.score).forEach(p => {
       const d = document.createElement('div');
       d.textContent = p.name + (p.id === myId ? ' (You)' : '') + (result || p.score || p.deaths ? '   K ' + p.score + '  D ' + p.deaths + '  W ' + p.wins : '');
@@ -1314,6 +1330,7 @@ function checkRound(room) {
   setTimeout(() => {
     room.pause = false;
     room.round = final ? 1 : round + 1;
+    if (final) room.started = false;
     if (final) for (const p of room.values()) { p.wins = 0; p.score = 0; p.deaths = 0; }
     revive(room);
     pushState(room);
@@ -1360,6 +1377,14 @@ wss.on('connection', ws => {
       pushState(room);
     }
 
+    else if (m.t === 'team') {
+      const room = rooms.get(me.code);
+      const team = m.team === 1 ? 1 : 0;
+      if (!room || room.started || me.team === team) return;
+      if ([...room.values()].filter(p => p.team === team).length >= 5) return;
+      me.team = team;
+      pushState(room);
+    }
     else if (m.t === 'start') {
       const room = rooms.get(me.code);
       if (!room || room.started) return;
