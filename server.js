@@ -491,26 +491,106 @@ function reloadMag(x, y, H, withHand) {
   if (withHand) hand(2, 50);
   ctx.restore();
 }
+// outline of the supporting hand inside each picture, and its finger tips
+const HANDS = {
+  'gun-ak47':   { tip: [790, 300], poly: [0,932, 0,700, 300,700, 500,560, 620,480, 700,320, 790,245, 830,290, 835,340, 880,440, 910,520, 955,580, 950,700, 935,740, 860,800, 800,880, 720,932] },
+  'gun-sniper': { tip: [860, 480], poly: [320,932, 500,800, 640,730, 750,630, 775,540, 845,455, 895,470, 900,520, 925,570, 960,640, 990,720, 998,800, 995,932] },
+  'gun-pistol': { tip: [850, 540], poly: [300,932, 520,760, 660,620, 750,500, 860,510, 890,560, 940,660, 985,740, 1000,820, 985,932] },
+  'gun':        { tip: [360, 135], poly: [0,441, 0,300, 120,280, 220,240, 260,180, 320,120, 375,130, 382,180, 415,265, 418,330, 390,390, 345,441] }
+};
+const layers = {};
+function splitHand(key, w, h) {
+  const full = sized(key, w, h);
+  let c = layers[key];
+  if (c && c.full === full) return c;
+  const L = LAYOUT[key], sw = key === 'gun' ? L.w : 1688, sh = key === 'gun' ? L.h : 932;
+  const part = keepHand => {
+    const out = document.createElement('canvas'); out.width = full.width; out.height = full.height;
+    const g = out.getContext('2d');
+    g.drawImage(full, 0, 0);
+    g.globalCompositeOperation = keepHand ? 'destination-in' : 'destination-out';
+    g.beginPath();
+    const q = HANDS[key].poly;
+    for (let i = 0; i < q.length; i += 2) g.lineTo(q[i] / sw * out.width, q[i + 1] / sh * out.height);
+    g.fill();
+    return out;
+  };
+  return (c = layers[key] = { full: full, gun: part(false), hand: part(true) });
+}
+// magazine: curved for the AK, straight for the others, with a round showing on top
+function magazineShape(x, y, H, key, angle) {
+  ctx.save();
+  ctx.translate(x, y); ctx.scale(H / 440, H / 440); ctx.rotate(angle);
+  const small = key === 'gun-pistol', w = small ? 11 : 19, len = small ? 82 : 108;
+  const bend = key === 'gun-ak47' ? -34 : 0;
+  const g = ctx.createLinearGradient(-w, 0, w, 0);
+  g.addColorStop(0, '#15171b'); g.addColorStop(0.35, '#565d68'); g.addColorStop(0.55, '#2b2f36'); g.addColorStop(1, '#0c0d10');
+  ctx.fillStyle = g; ctx.strokeStyle = '#050506'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(-w, -len / 2); ctx.lineTo(w, -len / 2);
+  ctx.quadraticCurveTo(w + bend * 0.2, 0, w + bend, len / 2); ctx.lineTo(bend - w, len / 2 + 5);
+  ctx.quadraticCurveTo(-w + bend * 0.2, 0, -w, -len / 2); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 2;
+  for (const k of [-0.45, 0, 0.45]) { ctx.beginPath(); ctx.moveTo(w * k, -len / 2 + 14); ctx.quadraticCurveTo(w * k + bend * 0.2, 0, w * k + bend * 0.85, len / 2 - 8); ctx.stroke(); }
+  ctx.fillStyle = '#c99a3a'; ctx.fillRect(-w * 0.55, -len / 2 - 6, w * 1.1, 7);
+  ctx.fillStyle = '#b8642f'; ctx.beginPath(); ctx.arc(w * 0.55, -len / 2 - 2.5, 3.5, 0, 7); ctx.fill();
+  ctx.restore();
+}
+// metal click for the reload steps
+function mech(vol, freq) {
+  if (!actx) return;
+  if (!noiseBuf) {
+    noiseBuf = actx.createBuffer(1, actx.sampleRate * 3, actx.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    master = actx.createDynamicsCompressor(); master.connect(actx.destination);
+  }
+  noise(actx.currentTime, 0.04, vol, 'bandpass', freq, freq * 0.7);
+  noise(actx.currentTime + 0.06, 0.03, vol * 0.7, 'bandpass', freq * 1.4, freq);
+}
+// hand positions during a reload: [time, x, y] in screen heights from its resting place
+const MOVES = [[0, 0, 0], [0.14, -0.07, 0.06], [0.22, -0.07, 0.06], [0.33, -0.13, 0.13], [0.47, -0.26, 0.32],
+  [0.6, -0.11, 0.13], [0.69, -0.06, 0.04], [0.74, -0.07, 0.07], [0.77, -0.05, 0.03], [0.84, 0.07, -0.02], [0.89, 0.12, 0.04], [1, 0, 0]];
+let lastP = 0;
 function drawPhotoGun(key, W, H, p) {
   const L = LAYOUT[key] || LAYOUT.gun;
   const s = H * L.k / (key === 'gun' ? L.h : 932);
-  const dip = p > 0 ? Math.min(1, Math.min(p, 1 - p) * 8) : 0;
   const mx = W / 2 + L.x * H + recoil * 0.012 * H;
-  const my = H * L.y + recoil * 0.028 * H - dip * 0.04 * H;
-  ctx.save();
-  ctx.translate(mx, my); ctx.rotate(-0.24 * dip);
-  ctx.drawImage(sized(key, L.w * s, L.h * s), -L.mx * s, -L.my * s);
-  ctx.restore();
-  const sx = mx - 0.02 * H, sy = my + 0.17 * H;            // magazine well
-  if (p > 0.1 && p < 0.45) {                               // old magazine drops out
-    const t = (p - 0.1) / 0.35;
-    reloadMag(sx - 0.2 * H * t, sy + 0.55 * H * t * t, H, false);
-  } else if (p >= 0.45 && p < 0.9) {                       // new one comes up and goes in
-    const t = Math.min(1, (p - 0.45) / 0.35);
-    reloadMag(sx - 0.38 * H * (1 - t), sy + 0.22 * H * (1 - t), H, true);
-  }
+  const my = H * L.y + recoil * 0.028 * H;
+  const left = mx - L.mx * s, top = my - L.my * s;
   muzzle.x = mx; muzzle.y = my;
-  if (flash > 0) flashAt(mx, my, H * 0.04);
+  if (p === 0) {
+    lastP = 0;
+    ctx.drawImage(sized(key, L.w * s, L.h * s), left, top);
+    if (flash > 0) flashAt(mx, my, H * 0.04);
+    return;
+  }
+  const crossed = t => lastP < t && p >= t;
+  if (crossed(0.2)) mech(0.5, 2600);                       // release catch
+  if (crossed(0.69)) mech(0.9, 1500);                      // magazine seats
+  if (crossed(0.84)) mech(0.8, 2000);                      // bolt back
+  if (crossed(0.92)) mech(1, 1300);                        // bolt forward
+  lastP = p;
+  const ease = t => t * t * (3 - 2 * t);
+  const step = (a, b) => ease(Math.max(0, Math.min(1, (p - a) / (b - a))));
+  let i = 1; while (i < MOVES.length - 1 && p > MOVES[i][0]) i++;
+  const A = MOVES[i - 1], B = MOVES[i], t = step(A[0], B[0]);
+  const hx = (A[1] + (B[1] - A[1]) * t) * H, hy = (A[2] + (B[2] - A[2]) * t) * H;
+  const tilt = Math.min(step(0, 0.14), 1 - step(0.9, 1));  // gun rolls toward the loading hand
+  const bump = Math.sin(Math.PI * step(0.69, 0.76)) * 0.025 + Math.sin(Math.PI * step(0.84, 0.94)) * 0.02;
+  const parts = splitHand(key, L.w * s, L.h * s), tip = HANDS[key].tip;
+  const px = mx + 0.25 * H, py = my + 0.3 * H;             // tilt around the grip
+  ctx.save();
+  ctx.translate(px, py - (0.03 * tilt + bump) * H); ctx.rotate(-0.2 * tilt); ctx.translate(-px, -py);
+  ctx.drawImage(parts.gun, left, top);
+  ctx.restore();
+  const tx = left + tip[0] * s + hx - 0.01 * H, ty = top + tip[1] * s + hy - 0.05 * H;
+  if (p >= 0.33 && p < 0.6) {                              // empty magazine falls away
+    const f = Math.max(0, Math.min(1, (p - 0.33) / 0.2));
+    magazineShape(mx - (0.1 + 0.1 * f) * H, my + (0.2 + 0.9 * f * f) * H, H, key, 0.35 - 1.6 * f);
+  }
+  if (p >= 0.2 && p < 0.33) magazineShape(tx, ty, H, key, 0.3 - step(0.2, 0.33) * 0.5);
+  if (p >= 0.5 && p < 0.72) magazineShape(tx, ty, H, key, -0.25 + step(0.6, 0.7) * 0.6);
+  ctx.drawImage(parts.hand, left + hx, top + hy);
 }
 // bandage: the right hand wraps the left forearm for 3 seconds
 function drawBandage(W, H, p) {
@@ -895,7 +975,6 @@ function startReload() {
   if (ammo[weaponIdx] >= w.mag) return;
   reloading = true;
   reloadStart = performance.now();
-  sfxReload();
   updateWeaponUI();
   const idx = weaponIdx;
   reloadTimer = setTimeout(() => {
@@ -1268,7 +1347,7 @@ wss.on('connection', ws => {
         const count = t => there ? [...there.values()].filter(p => p !== me && p.team === t).length : 0;
         me.team = count(0) <= count(1) ? 0 : 1;
       }
-      me.code = code;l
+      me.code = code;
       room.set(me.id, me);
       send(ws, { t: 'joined', id: me.id });
       pushState(room);
