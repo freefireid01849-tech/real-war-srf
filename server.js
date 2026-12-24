@@ -131,7 +131,7 @@ const HTML = `<!DOCTYPE html>
     #startBtn { padding: 9px 36px; border-radius: 6px; background: #6dff1a; color: #071200; }
     #leaveBtn { position: absolute; top: 8px; left: 8px; padding: 6px 14px; border: 2px solid #fff; border-radius: 6px; }
   </style>
-  <div id='lobby'><div id='leaveBtn'>BACK</div><div id='lobbyTitle'></div><div class='row'><div class='side' id='sideA'></div><div class='vs'>VS</div><div class='side red' id='sideB'></div></div><div id='startBtn'></div></div>
+  <div id='lobby'><div id='leaveBtn'>BACK</div><div id='lobbyTitle'></div><div><span style='color:#35d4ff'>BLUE TEAM</span> &nbsp;/&nbsp; <span style='color:#ff5b5b'>RED TEAM</span></div><div class='row'><div class='side' id='sideA'></div><div class='vs'>VS</div><div class='side red' id='sideB'></div></div><div id='startBtn'></div></div>
   <video id='cam' autoplay playsinline muted></video>
   <canvas id='canvas'></canvas>
   <div id='flash'></div>
@@ -152,6 +152,14 @@ const HTML = `<!DOCTYPE html>
   <div id='fire'><svg viewBox='0 0 24 24'><path d='M4 4c5 0 8 2 10 5l-5 5C6 12 4 9 4 4zm6 11l5-5 6 6-5 5z'/></svg></div>
   <div id='zoom'><svg viewBox='0 0 24 24'><path d='M10 2a8 8 0 016 13l6 6-2 2-6-6A8 8 0 1110 2zm0 3a5 5 0 100 10 5 5 0 000-10z'/></svg>ZOOM</div>
   <div id='bar'></div>
+  <style>
+    #modes { position: absolute; right: 9px; top: 100px; z-index: 4; display: flex; flex-direction: column; gap: 4px; font: bold 11px Arial, sans-serif; }
+    #modes div { width: 96px; padding: 5px 0; text-align: center; border: 2px solid; border-radius: 5px; background: rgba(0,0,0,0.6); opacity: 0.55; }
+    #modes div.on { opacity: 1; }
+    #mRed { color: #ff4b4b; } #mBlue { color: #35b8ff; } #mPerson { color: #fff; }
+    #modes #mRed.on { background: #a01212; color: #fff; } #modes #mBlue.on { background: #0b4f9c; color: #fff; } #modes #mPerson.on { background: #2e7d22; }
+  </style>
+  <div id='modes'><div id='mRed'></div><div id='mBlue'></div><div id='mPerson'></div></div>
   <div id='nade' class='item'><svg viewBox='0 0 24 24'><path d='M9 2h8v3h-3v2a7.500 7.500 0 11-4 0V5H9z'/></svg><span id='nadeN'>2</span></div>
   <div id='med' class='item'><svg viewBox='0 0 24 24'><path d='M8 3h8v4h6v14H2V7h6zm2 2v2h4V5zm1 5v3H8v3h3v3h2v-3h3v-3h-3v-3z'/></svg><span id='medN'>1</span></div>
   <div id='zoomLabel'>ZOOM</div>
@@ -198,17 +206,29 @@ const statusEl = document.getElementById('status');
 const flashEl = document.getElementById('flash');
 const targetBtn = document.getElementById('targetBtn');
 const board = document.getElementById('board');
-let nades = 2, meds = 1;
+let nades = 2, meds = 1, bandStart = 0;
 function showItems() { document.getElementById('nadeN').textContent = nades; document.getElementById('medN').textContent = meds; }
 function useItem(kind) {
-  if (dead) return;
+  if (dead) { bandStart = 0; return; }
+  if (bandStart) return;
   if (kind === 'nade') {
     if (nades < 1) return;
     if (!target) return showHit('AIM AT PLAYER');
     if (online) { if (targetId && ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'item', item: kind, to: targetId })); }
     else { nades -= 1; showHit('GRENADE -100'); enemyHp -= 100; if (enemyHp <= 0) { scoreA += 1; enemyHp = MAX_HP; sfxKill(); updateHud(); } }
     initAudio(); sfxShot(WEAPONS[WEAPONS.length - 1]);
-  } else if (online && meds > 0 && ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'item', item: kind }));
+  } else if (meds > 0 && !bandStart && !reloading) {
+    if (online && hp >= MAX_HP) return showHit('HP FULL');
+    const mine = bandStart = performance.now();
+    firing = false;
+    setTimeout(() => {
+      if (bandStart !== mine) return;
+      bandStart = 0;
+      if (dead) return;
+      if (!online) { meds -= 1; showItems(); }
+      else if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'item', item: 'med' }));
+    }, 3000);
+  }
   showItems();
 }
 for (const kind of ['nade', 'med']) document.getElementById(kind).addEventListener('touchstart', e => { e.preventDefault(); useItem(kind); }, { passive: false });
@@ -451,25 +471,60 @@ function flashAt(x, y, r) {
   ctx.fillStyle = '#ffb52e'; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
   ctx.fillStyle = '#fff6c9'; ctx.beginPath(); ctx.arc(x, y, r / 2, 0, 7); ctx.fill();
 }
+function reloadMag(x, y, H, withHand) {
+  ctx.save();
+  ctx.translate(x, y); ctx.scale(H / 440, H / 440); ctx.rotate(0.3);
+  if (withHand) { arm(-10, 70, -110, 250); }
+  P([-20, -48, 20, -48, 30, 46, -10, 54], '#2b2f36');
+  box(-17, -56, 34, 9, '#d9a43a');
+  for (let i = 0; i < 4; i++) box(-10 + i * 2, -34 + i * 19, 22, 4, '#111');
+  if (withHand) hand(2, 50);
+  ctx.restore();
+}
 function drawPhotoGun(key, W, H, p) {
   const L = LAYOUT[key] || LAYOUT.gun;
   const s = H * L.k / (key === 'gun' ? L.h : 932);
-  const dip = Math.sin(Math.PI * p);
-  const mx = W / 2 + L.x * H + recoil * 0.012 * H + dip * 0.06 * H;
-  const my = H * L.y + recoil * 0.028 * H + dip * 0.25 * H;
-  ctx.drawImage(sized(key, L.w * s, L.h * s), mx - L.mx * s, my - L.my * s);
-  if (p > 0.15 && p < 0.85) {                              // old magazine out, new one in
-    const out = p < 0.5;
-    const t = out ? (p - 0.15) / 0.35 : (0.85 - p) / 0.35;
-    ctx.save();
-    ctx.translate(mx + (0.02 - 0.12 * t) * H, my + (0.28 + 0.3 * t) * H);
-    ctx.scale(H / 440, H / 440); ctx.rotate(0.35);
-    P([-18, -40, 18, -40, 24, 36, -12, 40], '#17191d');
-    if (!out) hand(-6, 34);
-    ctx.restore();
+  const dip = p > 0 ? Math.min(1, Math.min(p, 1 - p) * 8) : 0;
+  const mx = W / 2 + L.x * H + recoil * 0.012 * H;
+  const my = H * L.y + recoil * 0.028 * H - dip * 0.04 * H;
+  ctx.save();
+  ctx.translate(mx, my); ctx.rotate(-0.24 * dip);
+  ctx.drawImage(sized(key, L.w * s, L.h * s), -L.mx * s, -L.my * s);
+  ctx.restore();
+  const sx = mx - 0.02 * H, sy = my + 0.17 * H;            // magazine well
+  if (p > 0.1 && p < 0.45) {                               // old magazine drops out
+    const t = (p - 0.1) / 0.35;
+    reloadMag(sx - 0.2 * H * t, sy + 0.55 * H * t * t, H, false);
+  } else if (p >= 0.45 && p < 0.9) {                       // new one comes up and goes in
+    const t = Math.min(1, (p - 0.45) / 0.35);
+    reloadMag(sx - 0.38 * H * (1 - t), sy + 0.22 * H * (1 - t), H, true);
   }
   muzzle.x = mx; muzzle.y = my;
   if (flash > 0) flashAt(mx, my, H * 0.04);
+}
+// bandage: the right hand wraps the left forearm for 3 seconds
+function drawBandage(W, H, p) {
+  const u = H / 440;
+  ctx.save();
+  ctx.translate(W / 2, H); ctx.scale(u, u);
+  arm(-250, 40, 40, -110);
+  hand(62, -122);
+  const turns = Math.floor(p * 9);
+  ctx.lineCap = 'butt'; ctx.strokeStyle = '#f2efe6'; ctx.lineWidth = 17;
+  for (let i = 0; i < turns; i++) {
+    const x = -130 + i * 16, y = 40 - (x + 250) * 0.517;
+    ctx.beginPath(); ctx.moveTo(x - 14, y - 25); ctx.lineTo(x + 14, y + 25); ctx.stroke();
+  }
+  const x = -130 + p * 140, y = 40 - (x + 250) * 0.517, ang = p * Math.PI * 14;
+  const hx = x + Math.sin(ang) * 30, hy = y + Math.cos(ang) * 46;
+  ctx.lineWidth = 9; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(hx, hy); ctx.stroke();
+  arm(hx + 20, hy + 14, 250, 90);
+  hand(hx, hy);
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(hx - 8, hy - 6, 17, 0, 7); ctx.fill();
+  ctx.fillStyle = '#d33'; ctx.fillRect(hx - 11, hy - 13, 6, 14); ctx.fillRect(hx - 15, hy - 9, 14, 6);
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 18px Arial'; ctx.textAlign = 'center';
+  ctx.fillText('BANDAGING... ' + Math.ceil(3 - p * 3), 0, -255);
+  ctx.restore();
 }
 // red dot sight: the dot sits exactly on the centre of the screen
 function drawSight(W, H) {
@@ -480,6 +535,7 @@ function drawSight(W, H) {
   if (flash > 0) flashAt(W / 2, H * 0.66, H * 0.025);
 }
 function drawGun(W, H) {
+  if (bandStart) { cross.style.opacity = 1; return drawBandage(W, H, Math.min(1, (performance.now() - bandStart) / 3000)); }
   const name = WEAPONS[weaponIdx].name;
   const w = WEAPONS[weaponIdx];
   const p = reloading ? Math.min(1, (performance.now() - reloadStart) / w.reload) : 0;
@@ -558,7 +614,7 @@ async function startCamera() {
   try {
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
     cam.srcObject = stream;
-  } catch (e) { alert('ক্যামেরা চালু হয়নি। অনুমতি দিন।'); }
+  } catch (e) { alert('Camera could not start. Please allow camera access.'); }
 }
 function stopCamera() { if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } }
 
@@ -581,14 +637,14 @@ function renderLobby() {
     box.textContent = '';
     players.filter(p => p.team === team).sort((a, b) => b.score - a.score).forEach(p => {
       const d = document.createElement('div');
-      d.textContent = p.name + (p.id === myId ? ' (তুমি)' : '') + (result || p.score || p.deaths ? '   K ' + p.score + '  D ' + p.deaths + '  W ' + p.wins : '');
+      d.textContent = p.name + (p.id === myId ? ' (You)' : '') + (result || p.score || p.deaths ? '   K ' + p.score + '  D ' + p.deaths + '  W ' + p.wins : '');
       box.appendChild(d);
     });
   });
   const ready = players.some(p => p.team === 0) && players.some(p => p.team === 1);
   const btn = document.getElementById('startBtn');
   btn.style.display = result ? 'none' : 'block';
-  btn.textContent = ready ? 'START' : 'অন্য খেলোয়াড়ের অপেক্ষা...';
+  btn.textContent = ready ? 'START' : 'Waiting for players...';
 }
 document.getElementById('startBtn').addEventListener('touchstart', e => { e.preventDefault(); initAudio(); if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'start' })); }, { passive: false });
 document.getElementById('leaveBtn').addEventListener('touchstart', e => { e.preventDefault(); location.reload(); }, { passive: false });
@@ -656,6 +712,7 @@ function handleMsg(m) {
     if (me) {
       hp = me.hp; scoreA = me.score; scoreB = me.deaths;
       nades = me.nades; meds = me.med; showItems();
+      presetModes(me.team);
       if (me.hp <= 0) dead = true;
       else if (dead) { dead = false; }
     }
@@ -676,7 +733,7 @@ function handleMsg(m) {
     if (m.to === myId) {
       flashHurt(); sfxHurt();
       if (navigator.vibrate) navigator.vibrate(120);
-      if (m.kill) { dead = true; flashMsg('YOU DIED', 3000); }
+      if (m.kill) { dead = true; bandStart = 0; flashMsg('YOU DIED', 3000); }
     }
     if (m.kill) {
       showFeed(m.fromName + ' killed ' + m.toName);
@@ -697,7 +754,7 @@ function startGame(isOnline, room, name) {
   needPhone = false;
   roomCode = room || '';
   hp = MAX_HP; enemyHp = MAX_HP; scoreA = 0; scoreB = 0;
-  nades = 2; meds = 1; showItems();
+  nades = 2; meds = 1; bandStart = 0; showItems();
   zoomLevel = 1; weaponIdx = 0; dead = false; reloading = false; lastShot = 0;
   recoil = 0; flash = 0; gunDip = 0;
   ammo = WEAPONS.map(w => w.mag);
@@ -713,6 +770,7 @@ function startGame(isOnline, room, name) {
   updateStatus();
   updateWeaponUI(); updateHud();
   startCamera(); loadModel();
+  presetTeam = undefined; presetModes(null);
   started = false; resultUntil = 0; lobby.style.display = 'none';
   if (online) connect(room, name);
   running = true;
@@ -731,10 +789,10 @@ function endGame() {
   menu.style.display = 'flex';
 }
 document.getElementById('btnMulti').onclick = () => {
-  if (location.protocol === 'file:') { alert('সার্ভারের লিংক থেকে গেম খুলুন, ফাইল হিসেবে নয়।'); return; }
-  const room = prompt('Room code লিখুন (সবাই একই code দেবেন):', 'ROOM1');
+  if (location.protocol === 'file:') { alert('Open the game from the server link, not as a file.'); return; }
+  const room = prompt('Enter room code (everyone uses the same code):', 'ROOM1');
   if (!room) return;
-  const name = prompt('আপনার নাম:', 'Player') || 'Player';
+  const name = prompt('Your name:', 'Player') || 'Player';
   startGame(true, room.trim().toUpperCase().slice(0, 12), name);
 };
 document.getElementById('btnTest').onclick = () => startGame(false);
@@ -781,7 +839,7 @@ document.getElementById('weapon').addEventListener('touchstart', e => {
 }, { passive: false });
 
 function startReload() {
-  if (reloading || dead) return;
+  if (reloading || dead || bandStart) return;
   const w = WEAPONS[weaponIdx];
   if (ammo[weaponIdx] >= w.mag) return;
   reloading = true;
@@ -826,6 +884,43 @@ document.getElementById('zoom').addEventListener('touchstart', e => {
 
 // ---------- DETECTION ----------
 const small = document.createElement('canvas');
+const modes = { red: false, blue: false, person: true };
+let presetTeam = null;
+function showModes() {
+  for (const [k, id, label] of [['red', 'mRed', 'RED'], ['blue', 'mBlue', 'BLUE'], ['person', 'mPerson', 'PERSON']]) {
+    const el = document.getElementById(id);
+    el.textContent = label + (modes[k] ? ' ON' : ' OFF');
+    el.className = modes[k] ? 'on' : '';
+  }
+}
+for (const [k, id] of [['red', 'mRed'], ['blue', 'mBlue'], ['person', 'mPerson']])
+  document.getElementById(id).addEventListener('touchstart', e => { e.preventDefault(); modes[k] = !modes[k]; showModes(); }, { passive: false });
+// when a team is given: aim at the other team's colour (team 0 = blue, 1 = red)
+function presetModes(team) {
+  if (team === presetTeam) return;
+  presetTeam = team;
+  modes.red = team === 0; modes.blue = team === 1; modes.person = team === null;
+  showModes();
+}
+// look at the chest area of a person and see whether it is mostly red or blue
+function shirtColour(box) {
+  const x = Math.max(0, Math.round(box[0] + box[2] * 0.3)), y = Math.max(0, Math.round(box[1] + box[3] * 0.22));
+  const w = Math.min(small.width - x, Math.round(box[2] * 0.4)), h = Math.min(small.height - y, Math.round(box[3] * 0.3));
+  if (w < 2 || h < 2) return {};
+  const d = small.getContext('2d').getImageData(x, y, w, h).data;
+  let red = 0, blue = 0;
+  for (let i = 0; i < d.length; i += 4) {
+    const r = d[i], g = d[i + 1], b = d[i + 2], max = Math.max(r, g, b), diff = max - Math.min(r, g, b);
+    if (max < 50 || diff < max * 0.45) continue;
+    const hue = (max === r ? (g - b) / diff : max === g ? 2 + (b - r) / diff : 4 + (r - g) / diff) * 60;
+    if (hue > -15 && hue < 12) red++;
+    else if (hue > 195 && hue < 250) blue++;
+  }
+  const n = d.length / 4;
+  return { red: red / n > 0.25, blue: blue / n > 0.25 };
+}
+function allowed(p) { return modes.person || (modes.red && p.red) || (modes.blue && p.blue); }
+showModes();
 async function detectLoop() {
   let spent = 0;
   while (running) {
@@ -838,7 +933,7 @@ async function detectLoop() {
         small.width = Math.round(cam.videoWidth * k); small.height = Math.round(cam.videoHeight * k);
         small.getContext('2d').drawImage(cam, 0, 0, small.width, small.height);
         const preds = await model.detect(small, 20, 0.15);
-        preds.forEach(p => { p.bbox = p.bbox.map(v => v / k); });
+        preds.forEach(p => { if (p.class === 'person') Object.assign(p, shirtColour(p.bbox)); p.bbox = p.bbox.map(v => v / k); });
         const now = performance.now();
         const np = preds.filter(p => p.class === 'person' && p.score >= MIN_SCORE);
         const nph = preds.filter(p => {
@@ -873,6 +968,7 @@ function checkPerson() {
   let best = null;
   for (const p of persons) {
     if (needPhone && !hasPhone(p)) continue;
+    if (!allowed(p)) continue;
     const x = p.bbox[0], y = p.bbox[1], w = p.bbox[2], h = p.bbox[3];
     if (cx >= x - w * 0.05 && cx <= x + w * 1.05 && cy >= y && cy <= y + h) {
       if (!best || p.score > best.score) best = p;
@@ -890,7 +986,7 @@ fireBtn.addEventListener('touchend', () => { firing = false; });
 fireBtn.addEventListener('touchcancel', () => { firing = false; });
 
 function shoot(time) {
-  if (dead || reloading) return;
+  if (dead || reloading || bandStart) return;
   const w = WEAPONS[weaponIdx];
   if (time - lastShot < w.delay) return;
   if (ammo[weaponIdx] <= 0) { startReload(); return; }
@@ -1091,10 +1187,10 @@ wss.on('connection', ws => {
     if (m.t === 'join') {
       if (me.code) return;
       const code = String(m.room || '').trim().toUpperCase().slice(0, 12);
-      if (!code) return send(ws, { t: 'error', msg: 'Room code lagbe' });
+      if (!code) return send(ws, { t: 'error', msg: 'Room code required' });
       let room = rooms.get(code);
       if (!room) { room = new Map(); rooms.set(code, room); }
-      if (room.size >= MAX_PLAYERS) return send(ws, { t: 'error', msg: 'Room full (max 10). Onno code din.' });
+      if (room.size >= MAX_PLAYERS) return send(ws, { t: 'error', msg: 'Room full (max 10). Try another code.' });
       me.name = String(m.name || 'Player').slice(0, 12);
       { // join the side with fewer players (5 vs 5 at most)
         const there = rooms.get(String(m.room || '').trim().toUpperCase()) || rooms.get(m.room);
