@@ -879,6 +879,7 @@ function handleMsg(m) {
   } else if (m.t === 'round') {
     resultTitle = m.final ? 'MATCH WINNER: ' + m.champ : 'ROUND ' + m.round + ' WINNER: ' + m.winner;
     resultUntil = performance.now() + 3800;
+    if (m.final) setTimeout(endGame, 3800);
     renderLobby();
     setTimeout(renderLobby, 3900);
     const msg = m.final ? 'MATCH WINNER: ' + m.champ : 'ROUND ' + m.round + ' WINNER: ' + m.winner;
@@ -1082,9 +1083,9 @@ async function readParts(preds) {
   const near = preds.some(p => p.class === 'person' && p.score >= MIN_SCORE && cx >= p.bbox[0] && cx <= p.bbox[0] + p.bbox[2] && cy >= p.bbox[1] && cy <= p.bbox[1] + p.bbox[3]);
   if (!bodyModel || !near) return null;
   try {
-    const seg = await bodyModel.segmentPersonParts(small, { internalResolution: 'low', segmentationThreshold: 0.7 });
+    const seg = await bodyModel.segmentPersonParts(small, { internalResolution: 'low', segmentationThreshold: 0.5 });
     centrePart = -1;
-    for (const [dx, dy] of [[0, 0], [-4, 0], [4, 0], [0, -4], [0, 4]]) {
+    for (const [dx, dy] of [[0, 0], [-5, 0], [5, 0], [0, -5], [0, 5], [0, 10], [-8, 8], [8, 8]]) {
       const part = seg.data[(Math.round(cy) + dy) * seg.width + Math.round(cx) + dx];
       if (part >= 0) { centrePart = part; break; }
     }
@@ -1147,8 +1148,11 @@ function checkPerson() {
       if (!best || p.score > best.score) best = p;
     }
   }
-  if (!best || centrePart === -1) return null;
-  const head = centrePart === null ? cy < best.bbox[1] + best.bbox[3] * HEAD_RATIO : centrePart < 2;
+  if (!best) return null;
+  const bx = best.bbox[0], by = best.bbox[1], bw = best.bbox[2], bh = best.bbox[3];
+  const headZone = cx >= bx + bw * 0.25 && cx <= bx + bw * 0.75 && cy >= by - bh * 0.03 && cy <= by + bh * 0.3;
+  if (centrePart === -1 && !headZone) return null;
+  const head = headZone || (centrePart !== null && centrePart >= 0 && centrePart < 2);
   return { head: head };
 }
 
@@ -1165,7 +1169,6 @@ function shoot(time) {
   if (ammo[weaponIdx] <= 0) { startReload(); return; }
   lastShot = time;
   ammo[weaponIdx] -= 1;
-  tracers.push({ life: 6 });
   recoil = 1; flash = 3;
   sfxShot(w);
   updateWeaponUI();
