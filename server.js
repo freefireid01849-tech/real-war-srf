@@ -240,7 +240,7 @@ function useItem(kind) {
       if (bandStart !== mine) return;
       bandStart = 0;
       if (dead) return;
-      if (!online) { meds -= 1; showItems(); }
+      if (!online) { meds -= 1; hp = Math.min(MAX_HP, hp + 150); updateHud(); showItems(); }
       else if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'item', item: 'med' }));
     }, 3000);
   }
@@ -950,7 +950,12 @@ document.getElementById('btnMulti').onclick = () => {
   const name = prompt('Your name:', 'Player') || 'Player';
   startGame(true, room.trim().toUpperCase().slice(0, 12), name);
 };
-document.getElementById('btnTest').onclick = () => startGame(false);
+document.getElementById('btnTest').onclick = () => {
+  const D = window.DeviceOrientationEvent;                  // iPhone asks permission for the motion sensor
+  if (D && D.requestPermission) D.requestPermission().catch(() => {});
+  drone = null; onDrone = false; hp = MAX_HP;
+  startGame(false);
+};
 document.getElementById('back').onclick = endGame;
 
 // ---------- HUD ----------
@@ -1166,6 +1171,69 @@ fireBtn.addEventListener('touchstart', e => { e.preventDefault(); initAudio(); f
 fireBtn.addEventListener('touchend', () => { firing = false; });
 fireBtn.addEventListener('touchcancel', () => { firing = false; });
 
+// ---------- PRACTICE DRONE ----------
+// lives at a direction in the room; turning the phone looks around for it
+let drone = null, view = null, onDrone = false;
+window.addEventListener('deviceorientation', e => {
+  if (e.alpha === null) return;
+  const r = Math.PI / 180, a = e.alpha * r, b = e.beta * r, g = e.gamma * r;
+  const x = -(Math.cos(a) * Math.sin(g) + Math.sin(a) * Math.sin(b) * Math.cos(g));
+  const y = -(Math.sin(a) * Math.sin(g) - Math.cos(a) * Math.sin(b) * Math.cos(g));
+  const z = -(Math.cos(b) * Math.cos(g));
+  view = { yaw: Math.atan2(x, y), pitch: Math.asin(Math.max(-1, Math.min(1, z))) };
+});
+function newDrone() {
+  const side = Math.random() < 0.5 ? -1 : 1;
+  drone = { yaw: (view ? view.yaw : 0) + side * 1.2, hp: 100, t: 0, last: performance.now(), shot: 0, beam: 0, x: 0, y: 0, r: 0, deadUntil: 0 };
+}
+function droneTick(W, H) {
+  if (online) { drone = null; return false; }
+  if (!drone) newDrone();
+  const now = performance.now(), dt = Math.min(0.1, (now - drone.last) / 1000);
+  drone.last = now;
+  if (drone.deadUntil) { if (now > drone.deadUntil) newDrone(); return false; }
+  drone.t += dt;
+  drone.yaw += 0.22 * dt * Math.sin(drone.t * 0.4);
+  const pitch = 0.12 + 0.12 * Math.sin(drone.t * 0.9);
+  const eye = view || { yaw: 0, pitch: 0 };
+  const dyaw = Math.atan2(Math.sin(drone.yaw - eye.yaw), Math.cos(drone.yaw - eye.yaw)), dp = pitch - eye.pitch;
+  if (!view) drone.yaw = 0.8 * Math.sin(drone.t * 0.5);     // no motion sensor: fly across the screen
+  const f = W / 2 / Math.tan(0.57) * zoomLevel;
+  const x = W / 2 + Math.tan(dyaw) * f, y = H / 2 - Math.tan(dp) * f, r = H * 0.055 * zoomLevel;
+  drone.x = x; drone.y = y; drone.r = r;
+  const seen = Math.abs(dyaw) < 1.3 && x > 0 && x < W && y > 0 && y < H;
+  if (now - drone.shot > 3000 && drone.t > 2.5 && !dead) {   // the drone fires back: 20 damage
+    drone.shot = now; drone.beam = now + 180;
+    hp = Math.max(0, hp - 20); updateHud(); sfxHurt20();
+    showHit('DRONE -20');
+    if (hp === 0) {
+      dead = true; bandStart = 0; nadeStart = 0; flashMsg('YOU DIED', 3000);
+      setTimeout(() => { if (!online && running) { dead = false; hp = MAX_HP; updateHud(); newDrone(); } }, 3000);
+    }
+  }
+  ctx.save();
+  if (seen) {
+    ctx.fillStyle = '#2b2f36'; ctx.strokeStyle = '#111'; ctx.lineWidth = r * 0.18;
+    ctx.beginPath(); ctx.moveTo(x - r * 1.5, y - r * 0.5); ctx.lineTo(x + r * 1.5, y + r * 0.5); ctx.moveTo(x + r * 1.5, y - r * 0.5); ctx.lineTo(x - r * 1.5, y + r * 0.5); ctx.stroke();
+    for (const [i, j] of [[-1.5, -0.5], [1.5, -0.5], [-1.5, 0.5], [1.5, 0.5]]) {
+      ctx.fillStyle = 'rgba(200,220,255,0.55)'; ctx.beginPath(); ctx.ellipse(x + i * r, y + j * r - r * 0.15, r * (0.35 + 0.35 * Math.abs(Math.sin(now / 30 + i))), r * 0.1, 0, 0, 7); ctx.fill();
+    }
+    ctx.fillStyle = '#3b414b'; ctx.beginPath(); ctx.ellipse(x, y, r * 0.8, r * 0.5, 0, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ff2a2a'; ctx.beginPath(); ctx.arc(x, y + r * 0.1, r * 0.2, 0, 7); ctx.fill();
+    ctx.fillStyle = '#000'; ctx.fillRect(x - r, y - r * 1.25, r * 2, r * 0.18);
+    ctx.fillStyle = '#3dff6b'; ctx.fillRect(x - r, y - r * 1.25, r * 2 * drone.hp / 100, r * 0.18);
+  } else {                                                   // arrow that points to the drone
+    const ang = Math.atan2(-dp, dyaw), ax = W / 2 + Math.cos(ang) * H * 0.3, ay = H / 2 + Math.sin(ang) * H * 0.3;
+    ctx.translate(ax, ay); ctx.rotate(ang);
+    ctx.fillStyle = '#ff3b30'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(26, 0); ctx.lineTo(-12, -19); ctx.lineTo(-3, 0); ctx.lineTo(-12, 19); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.rotate(-ang); ctx.fillStyle = '#fff'; ctx.font = 'bold 12px Arial'; ctx.textAlign = 'center'; ctx.fillText('DRONE', 0, 36);
+  }
+  ctx.restore();
+  if (now < drone.beam) { ctx.fillStyle = 'rgba(255,0,0,0.22)'; ctx.fillRect(0, 0, W, H); }
+  return seen && Math.hypot(x - W / 2, y - H / 2) < r * 1.6;
+}
+function sfxHurt20() { if (actx) beep(140, 0.18, 'square', 0.2, -60); }
 function shoot(time) {
   if (dead || reloading || bandStart || nadeStart) return;
   const w = WEAPONS[weaponIdx];
@@ -1177,7 +1245,11 @@ function shoot(time) {
   sfxShot(w);
   updateWeaponUI();
 
-  if (target) {
+  if (!online && onDrone && drone && !drone.deadUntil) {
+    drone.hp = Math.max(0, drone.hp - w.dmg);
+    showHit('DRONE HIT -' + w.dmg); sfxHit();
+    if (drone.hp === 0) { drone.deadUntil = performance.now() + 3000; scoreA += 1; sfxKill(); flashMsg('DRONE DOWN!', 1200); updateHud(); }
+  } else if (target) {
     const head = target.head;
     const dmg = Math.round(w.dmg * (head ? HEAD_MULT : 1));
     if (online) {
@@ -1218,6 +1290,8 @@ function loop(time) {
   recoil *= 0.82;
   if (flash > 0) flash--;
   gunDip += ((reloading ? 1 : 0) - gunDip) * 0.2;
+  onDrone = droneTick(W, H);
+  if (onDrone) cross.classList.add('locked');
   drawGun(W, H);
 
   if (tracers.length) {
