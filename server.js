@@ -86,6 +86,10 @@ const HTML = `<!DOCTYPE html>
   /* no long-press menu, selection or picture-in-picture */
   * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
   video, canvas, img { pointer-events: none; }
+  #game #fire { border: 4px solid #c8ced6; background: radial-gradient(circle at 50% 35%, #ff7a5c 0%, #c4210f 45%, #5c0a02 100%); box-shadow: 0 0 0 5px #2a2e35, 0 7px 0 5px #111, inset 0 5px 10px rgba(255,255,255,0.35), inset 0 -8px 14px rgba(0,0,0,0.6); }
+  #game #fire.down { transform: translateY(5px) scale(0.94); box-shadow: 0 0 0 5px #2a2e35, 0 2px 0 5px #111, 0 0 26px 8px #ff8a3c, inset 0 6px 14px rgba(0,0,0,0.6); }
+  #coverBtn { position: absolute; left: 316px; bottom: 24px; z-index: 3; width: 66px; height: 48px; display: flex; align-items: center; justify-content: center; font: bold 12px Arial, sans-serif; border: 2px solid #777; border-radius: 6px; background: rgba(0,0,0,0.65); }
+  #coverBtn.down { background: #1f6fd0; border-color: #fff; }
 </style>
 <div id='splash'><h1>REAL WARS</h1><div class='track'><div class='fill'></div></div><div>LOADING...</div></div>
 
@@ -167,6 +171,7 @@ const HTML = `<!DOCTYPE html>
   <div id='fire'><svg viewBox='0 0 24 24'><path d='M4 4c5 0 8 2 10 5l-5 5C6 12 4 9 4 4zm6 11l5-5 6 6-5 5z'/></svg></div>
   <div id='zoom'><svg viewBox='0 0 24 24'><path d='M10 2a8 8 0 016 13l6 6-2 2-6-6A8 8 0 1110 2zm0 3a5 5 0 100 10 5 5 0 000-10z'/></svg>ZOOM</div>
   <div id='bar'></div>
+  <div id='coverBtn'>COVER</div>
 
   <div id='nade' class='item'><svg viewBox='0 0 24 24'><path d='M9 2h8v3h-3v2a7.500 7.500 0 11-4 0V5H9z'/></svg><span id='nadeN'>2</span></div>
   <div id='med' class='item'><svg viewBox='0 0 24 24'><path d='M8 3h8v4h6v14H2V7h6zm2 2v2h4V5zm1 5v3H8v3h3v3h2v-3h3v-3h-3v-3z'/></svg><span id='medN'>1</span></div>
@@ -216,6 +221,9 @@ const targetBtn = document.getElementById('targetBtn');
 const board = document.getElementById('board');
 let nades = 2, meds = 1, bandStart = 0, nadeStart = 0;
 function showItems() { document.getElementById('nadeN').textContent = nades; document.getElementById('medN').textContent = meds; }
+const coverBtn = document.getElementById('coverBtn');
+coverBtn.addEventListener('touchstart', e => { e.preventDefault(); covered = true; coverBtn.classList.add('down'); }, { passive: false });
+for (const ev of ['touchend', 'touchcancel']) coverBtn.addEventListener(ev, () => { covered = false; coverBtn.classList.remove('down'); });
 function useItem(kind) {
   if (dead) { bandStart = 0; nadeStart = 0; return; }
   if (bandStart || nadeStart) return;
@@ -910,6 +918,7 @@ function startGame(isOnline, room, name) {
   needPhone = false;
   roomCode = room || '';
   hp = MAX_HP; enemyHp = MAX_HP; scoreA = 0; scoreB = 0;
+  coverBtn.style.display = online ? 'none' : 'flex';
   nades = 2; meds = 1; bandStart = 0; nadeStart = 0; showItems();
   zoomLevel = 1; weaponIdx = 0; dead = false; reloading = false; lastShot = 0;
   recoil = 0; flash = 0; gunDip = 0;
@@ -953,7 +962,7 @@ document.getElementById('btnMulti').onclick = () => {
 document.getElementById('btnTest').onclick = () => {
   const D = window.DeviceOrientationEvent;                  // iPhone asks permission for the motion sensor
   if (D && D.requestPermission) D.requestPermission().catch(() => {});
-  drone = null; onDrone = false; hp = MAX_HP;
+  foes = drone = null; onDrone = false; covered = false; hp = MAX_HP;
   startGame(false);
 };
 document.getElementById('back').onclick = endGame;
@@ -1086,7 +1095,7 @@ async function readParts(preds) {
   centrePart = null;
   const cx = small.width / 2, cy = small.height / 2;
   const near = preds.some(p => p.class === 'person' && p.score >= MIN_SCORE && cx >= p.bbox[0] && cx <= p.bbox[0] + p.bbox[2] && cy >= p.bbox[1] && cy <= p.bbox[1] + p.bbox[3]);
-  if (!bodyModel || !near) return null;
+  if (!bodyModel || !near || firing) return null;
   try {
     const began = performance.now();
     const seg = await bodyModel.segmentPersonParts(small, { internalResolution: 'low', segmentationThreshold: 0.5 });
@@ -1129,7 +1138,7 @@ async function detectLoop() {
       detecting = false;
       spent = performance.now() - began;
     }
-    await new Promise(r => setTimeout(r, Math.min(160, Math.max(60, spent * 0.6))));
+    await new Promise(r => setTimeout(r, firing ? 320 : Math.min(160, Math.max(60, spent * 0.6))));
   }
 }
 function hasPhone(p) {
@@ -1167,8 +1176,8 @@ function checkPerson() {
 
 // ---------- FIRE ----------
 const fireBtn = document.getElementById('fire');
-fireBtn.addEventListener('touchstart', e => { e.preventDefault(); initAudio(); firing = true; }, { passive: false });
-fireBtn.addEventListener('touchend', () => { firing = false; });
+fireBtn.addEventListener('touchstart', e => { e.preventDefault(); initAudio(); firing = true; fireBtn.classList.add('down'); shoot(performance.now()); }, { passive: false });
+fireBtn.addEventListener('touchend', () => { firing = false; fireBtn.classList.remove('down'); });
 fireBtn.addEventListener('touchcancel', () => { firing = false; });
 
 // ---------- PRACTICE DRONE ----------
@@ -1182,73 +1191,133 @@ window.addEventListener('deviceorientation', e => {
   const z = -(Math.cos(b) * Math.cos(g));
   view = { yaw: Math.atan2(x, y), pitch: Math.asin(Math.max(-1, Math.min(1, z))) };
 });
-function newDrone() {
-  const side = Math.random() < 0.5 ? -1 : 1;
-  drone = { yaw: (view ? view.yaw : 0) + side * 1.2, hp: 100, t: 0, last: performance.now(), shot: 0, beam: 0, x: 0, y: 0, r: 0, deadUntil: 0 };
+// two virtual enemies: a flying drone and a soldier on foot. COVER blocks their shots.
+let foes = null, covered = false, shake = 0;
+const casings = [], puffs = [];
+function newFoe(kind) {
+  const side = Math.random() < 0.5 ? -1 : 1, yaw = (view ? view.yaw : 0) + side * (0.9 + Math.random() * 0.8);
+  return { kind: kind, name: kind === 'drone' ? 'DRONE' : 'SOLDIER', yaw: yaw, hp: 100, t: Math.random() * 6, shot: performance.now() + (kind === 'drone' ? 0 : 1500), flash: 0, deadUntil: 0 };
+}
+function part(x, y, w, h, a, b) {
+  const g = ctx.createLinearGradient(x, 0, x + w, 0); g.addColorStop(0, a); g.addColorStop(1, b);
+  ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect(x, y, w, h, Math.min(w, h) * 0.35); ctx.fill();
+}
+function drawDrone(r, now, firingNow) {
+  ctx.lineCap = 'round'; ctx.strokeStyle = '#1b1e23'; ctx.lineWidth = r * 0.16;
+  for (const i of [-1, 1]) for (const j of [-1, 1]) { ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(i * r * 1.6, j * r * 0.45 - r * 0.15); ctx.stroke(); }
+  for (const i of [-1, 1]) for (const j of [-1, 1]) {
+    const px = i * r * 1.6, py = j * r * 0.45 - r * 0.15;
+    part(px - r * 0.13, py - r * 0.22, r * 0.26, r * 0.34, '#8d949e', '#22262c');
+    ctx.fillStyle = 'rgba(190,200,215,0.28)'; ctx.beginPath(); ctx.ellipse(px, py - r * 0.25, r * 0.75, r * 0.13, 0, 0, 7); ctx.fill();
+    ctx.strokeStyle = 'rgba(30,32,36,0.8)'; ctx.lineWidth = r * 0.05; const sp = now / 18 + i * 2 + j;
+    ctx.beginPath(); ctx.moveTo(px - Math.cos(sp) * r * 0.72, py - r * 0.25 - Math.sin(sp) * r * 0.11); ctx.lineTo(px + Math.cos(sp) * r * 0.72, py - r * 0.25 + Math.sin(sp) * r * 0.11); ctx.stroke();
+  }
+  part(-r * 0.85, -r * 0.45, r * 1.7, r * 0.8, '#7b828d', '#1d2126');
+  part(-r * 0.35, r * 0.25, r * 0.7, r * 0.45, '#4a5059', '#101216');
+  ctx.fillStyle = '#05070a'; ctx.beginPath(); ctx.arc(0, r * 0.48, r * 0.2, 0, 7); ctx.fill();
+  ctx.fillStyle = now % 700 < 350 ? '#ff2a2a' : '#661111'; ctx.beginPath(); ctx.arc(0, -r * 0.18, r * 0.1, 0, 7); ctx.fill();
+  part(r * 0.25, r * 0.45, r * 0.12, r * 0.45, '#666', '#111');
+  if (firingNow) flashAt(r * 0.31, r * 0.95, r * 0.3);
+}
+function drawSoldier(r, now, firingNow) {
+  const walk = Math.sin(now / 180) * r * 0.15;
+  part(-r * 0.62, r * 0.9, r * 0.5, r * 1.7 + walk, '#5d6247', '#2b2e20'); part(r * 0.12, r * 0.9, r * 0.5, r * 1.7 - walk, '#4d523a', '#23261a');
+  part(-r * 0.66, r * 2.45 + walk, r * 0.58, r * 0.32, '#222', '#000'); part(r * 0.08, r * 2.45 - walk, r * 0.58, r * 0.32, '#222', '#000');
+  part(-r * 0.78, -r * 0.45, r * 1.56, r * 1.55, '#6a704f', '#2d3122');
+  part(-r * 0.52, -r * 0.2, r * 1.04, r * 0.95, '#3a3d33', '#15170f');
+  for (const i of [-0.42, -0.1, 0.22]) part(r * i, r * 0.35, r * 0.24, r * 0.34, '#55593f', '#25281b');
+  part(-r * 0.36, -r * 1.12, r * 0.72, r * 0.74, '#c99472', '#7a5138');
+  part(-r * 0.46, -r * 1.34, r * 0.92, r * 0.5, '#666c4a', '#282c1c');
+  part(-r * 0.36, -r * 0.72, r * 0.72, r * 0.3, '#2a2a2a', '#111');
+  part(-r * 1.02, -r * 0.3, r * 0.36, r * 1.05, '#6a704f', '#2d3122'); part(r * 0.66, -r * 0.3, r * 0.36, r * 1.05, '#53583d', '#23261a');
+  part(-r * 0.95, r * 0.42, r * 1.75, r * 0.3, '#3a3f46', '#0c0d10'); part(r * 0.05, r * 0.6, r * 0.22, r * 0.55, '#222', '#000');
+  part(-r * 0.25, r * 0.4, r * 0.34, r * 0.34, '#333', '#111');
+  if (firingNow) flashAt(-r * 1.05, r * 0.57, r * 0.3);
 }
 function droneTick(W, H) {
-  if (online) { drone = null; return false; }
-  if (!drone) newDrone();
-  const now = performance.now(), dt = Math.min(0.1, (now - drone.last) / 1000);
-  drone.last = now;
-  if (drone.deadUntil) { if (now > drone.deadUntil) newDrone(); return false; }
-  drone.t += dt;
-  drone.yaw += 0.22 * dt * Math.sin(drone.t * 0.4);
-  const pitch = 0.12 + 0.12 * Math.sin(drone.t * 0.9);
-  const eye = view || { yaw: 0, pitch: 0 };
-  const dyaw = Math.atan2(Math.sin(drone.yaw - eye.yaw), Math.cos(drone.yaw - eye.yaw)), dp = pitch - eye.pitch;
-  if (!view) drone.yaw = 0.8 * Math.sin(drone.t * 0.5);     // no motion sensor: fly across the screen
-  const f = W / 2 / Math.tan(0.57) * zoomLevel;
-  const x = W / 2 + Math.tan(dyaw) * f, y = H / 2 - Math.tan(dp) * f, r = H * 0.055 * zoomLevel;
-  drone.x = x; drone.y = y; drone.r = r;
-  const seen = Math.abs(dyaw) < 1.3 && x > 0 && x < W && y > 0 && y < H;
-  if (now - drone.shot > 3000 && drone.t > 2.5 && !dead) {   // the drone fires back: 20 damage
-    drone.shot = now; drone.beam = now + 180;
-    hp = Math.max(0, hp - 20); updateHud(); sfxHurt20();
-    showHit('DRONE -20');
-    if (hp === 0) {
-      dead = true; bandStart = 0; nadeStart = 0; flashMsg('YOU DIED', 3000);
-      setTimeout(() => { if (!online && running) { dead = false; hp = MAX_HP; updateHud(); newDrone(); } }, 3000);
+  if (online) { foes = drone = null; return false; }
+  if (!foes) foes = [newFoe('drone'), newFoe('soldier')];
+  const now = performance.now(), dt = Math.min(0.1, (now - (droneTick.last || now)) / 1000);
+  droneTick.last = now; drone = null;
+  const eye = view || { yaw: 0, pitch: 0 }, f = W / 2 / Math.tan(0.57) * zoomLevel;
+  foes.forEach((o, n) => {
+    if (o.deadUntil) { if (now > o.deadUntil) foes[n] = newFoe(o.kind); return; }
+    o.t += dt;
+    const fly = o.kind === 'drone';
+    o.yaw += (fly ? 0.22 : 0.09) * dt * Math.sin(o.t * 0.4);
+    if (!view) o.yaw = 0.7 * Math.sin(o.t * 0.4 + n * 2);
+    const pitch = fly ? 0.14 + 0.12 * Math.sin(o.t * 0.9) : -0.06;
+    const dyaw = Math.atan2(Math.sin(o.yaw - eye.yaw), Math.cos(o.yaw - eye.yaw)), dp = pitch - eye.pitch;
+    const x = W / 2 + Math.tan(dyaw) * f, y = H / 2 - Math.tan(dp) * f, r = H * (fly ? 0.065 : 0.08) * zoomLevel;
+    const seen = Math.abs(dyaw) < 1.3 && x > 0 && x < W && y > -r && y < H;
+    if (now - o.shot > 3500 && !dead) {
+      o.shot = now; o.flash = now + 150;
+      if (covered) showHit(o.name + ' MISSED (COVER)');
+      else {
+        hp = Math.max(0, hp - 20); updateHud(); sfxHurt20(); shake = 1;
+        showHit(o.name + ' -20'); puffs.push({ red: true, life: 1 });
+        if (hp === 0) {
+          dead = true; bandStart = 0; nadeStart = 0; flashMsg('YOU DIED', 3000);
+          setTimeout(() => { if (!online && running) { dead = false; hp = MAX_HP; updateHud(); foes = null; } }, 3000);
+        }
+      }
     }
-  }
-  ctx.save();
-  if (seen) {
-    ctx.fillStyle = '#2b2f36'; ctx.strokeStyle = '#111'; ctx.lineWidth = r * 0.18;
-    ctx.beginPath(); ctx.moveTo(x - r * 1.5, y - r * 0.5); ctx.lineTo(x + r * 1.5, y + r * 0.5); ctx.moveTo(x + r * 1.5, y - r * 0.5); ctx.lineTo(x - r * 1.5, y + r * 0.5); ctx.stroke();
-    for (const [i, j] of [[-1.5, -0.5], [1.5, -0.5], [-1.5, 0.5], [1.5, 0.5]]) {
-      ctx.fillStyle = 'rgba(200,220,255,0.55)'; ctx.beginPath(); ctx.ellipse(x + i * r, y + j * r - r * 0.15, r * (0.35 + 0.35 * Math.abs(Math.sin(now / 30 + i))), r * 0.1, 0, 0, 7); ctx.fill();
+    ctx.save();
+    if (seen) {
+      ctx.translate(x, y + (fly ? Math.sin(now / 200) * r * 0.1 : 0));
+      (fly ? drawDrone : drawSoldier)(r, now, now < o.flash);
+      ctx.fillStyle = '#000'; ctx.fillRect(-r, -r * 1.65, r * 2, r * 0.18);
+      ctx.fillStyle = '#3dff6b'; ctx.fillRect(-r, -r * 1.65, r * 2 * o.hp / 100, r * 0.18);
+      const ax = W / 2 - x, ay = H / 2 - y;
+      if (Math.abs(ax) < r * (fly ? 1.7 : 1.1) && ay > -r * 1.4 && ay < r * (fly ? 1 : 2.8)) drone = o;
+    } else {
+      const ang = Math.atan2(-dp, dyaw), R = H * (fly ? 0.3 : 0.24);
+      ctx.translate(W / 2 + Math.cos(ang) * R, H / 2 + Math.sin(ang) * R); ctx.rotate(ang);
+      ctx.fillStyle = fly ? '#ff3b30' : '#ffb000'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(24, 0); ctx.lineTo(-11, -17); ctx.lineTo(-3, 0); ctx.lineTo(-11, 17); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.rotate(-ang); ctx.fillStyle = '#fff'; ctx.font = 'bold 12px Arial'; ctx.textAlign = 'center'; ctx.fillText(o.name, 0, 34);
     }
-    ctx.fillStyle = '#3b414b'; ctx.beginPath(); ctx.ellipse(x, y, r * 0.8, r * 0.5, 0, 0, 7); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#ff2a2a'; ctx.beginPath(); ctx.arc(x, y + r * 0.1, r * 0.2, 0, 7); ctx.fill();
-    ctx.fillStyle = '#000'; ctx.fillRect(x - r, y - r * 1.25, r * 2, r * 0.18);
-    ctx.fillStyle = '#3dff6b'; ctx.fillRect(x - r, y - r * 1.25, r * 2 * drone.hp / 100, r * 0.18);
-  } else {                                                   // arrow that points to the drone
-    const ang = Math.atan2(-dp, dyaw), ax = W / 2 + Math.cos(ang) * H * 0.3, ay = H / 2 + Math.sin(ang) * H * 0.3;
-    ctx.translate(ax, ay); ctx.rotate(ang);
-    ctx.fillStyle = '#ff3b30'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(26, 0); ctx.lineTo(-12, -19); ctx.lineTo(-3, 0); ctx.lineTo(-12, 19); ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.rotate(-ang); ctx.fillStyle = '#fff'; ctx.font = 'bold 12px Arial'; ctx.textAlign = 'center'; ctx.fillText('DRONE', 0, 36);
+    ctx.restore();
+  });
+  if (covered) { ctx.fillStyle = 'rgba(10,14,20,0.45)'; ctx.fillRect(0, H * 0.72, W, H * 0.28); }
+  return !!drone;
+}
+// shells, smoke and the red hurt flash
+function effects(W, H) {
+  for (let i = casings.length - 1; i >= 0; i--) {
+    const c = casings[i]; c.x += c.vx; c.y += c.vy; c.vy += H * 0.0022; c.a += 0.35;
+    ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(c.a); part(-H * 0.018, -H * 0.006, H * 0.036, H * 0.012, '#ffe29a', '#9a6a18'); ctx.restore();
+    if (c.y > H) casings.splice(i, 1);
   }
-  ctx.restore();
-  if (now < drone.beam) { ctx.fillStyle = 'rgba(255,0,0,0.22)'; ctx.fillRect(0, 0, W, H); }
-  return seen && Math.hypot(x - W / 2, y - H / 2) < r * 1.6;
+  for (let i = puffs.length - 1; i >= 0; i--) {
+    const q = puffs[i]; q.life -= q.red ? 0.07 : 0.045;
+    if (q.life <= 0) { puffs.splice(i, 1); continue; }
+    if (q.red) { ctx.fillStyle = 'rgba(255,0,0,' + 0.3 * q.life + ')'; ctx.fillRect(0, 0, W, H); }
+    else { q.y -= H * 0.003; ctx.fillStyle = 'rgba(215,215,215,' + 0.28 * q.life + ')'; ctx.beginPath(); ctx.arc(q.x, q.y, H * 0.015 + H * 0.05 * (1 - q.life), 0, 7); ctx.fill(); }
+  }
+  shake *= 0.82;
+  cross.style.transform = 'translate(' + (Math.random() - 0.5) * shake * 12 + 'px,' + (Math.random() - 0.5) * shake * 12 + 'px) scale(' + (1 + shake * 0.5) + ')';
 }
 function sfxHurt20() { if (actx) beep(140, 0.18, 'square', 0.2, -60); }
 function shoot(time) {
-  if (dead || reloading || bandStart || nadeStart) return;
+  if (dead || reloading || bandStart || nadeStart || covered) return;
   const w = WEAPONS[weaponIdx];
   if (time - lastShot < w.delay) return;
   if (ammo[weaponIdx] <= 0) { startReload(); return; }
   lastShot = time;
   ammo[weaponIdx] -= 1;
-  recoil = 1; flash = 3;
+  recoil = 1; flash = 3; shake = 1;
   sfxShot(w);
+  if (navigator.vibrate) navigator.vibrate(w.name === 'SNIPER' ? 110 : 35);
+  const H = canvas.height;
+  casings.push({ x: canvas.width * 0.62, y: H * 0.72, vx: H * (0.012 + Math.random() * 0.008), vy: -H * 0.028, a: 0 });
+  puffs.push({ x: muzzle.x, y: muzzle.y, life: 0.9 });
   updateWeaponUI();
 
   if (!online && onDrone && drone && !drone.deadUntil) {
     drone.hp = Math.max(0, drone.hp - w.dmg);
-    showHit('DRONE HIT -' + w.dmg); sfxHit();
-    if (drone.hp === 0) { drone.deadUntil = performance.now() + 3000; scoreA += 1; sfxKill(); flashMsg('DRONE DOWN!', 1200); updateHud(); }
+    showHit(drone.name + ' HIT -' + w.dmg); sfxHit();
+    if (drone.hp === 0) { drone.deadUntil = performance.now() + 3000; scoreA += 1; sfxKill(); flashMsg(drone.name + ' DOWN!', 1200); updateHud(); }
   } else if (target) {
     const head = target.head;
     const dmg = Math.round(w.dmg * (head ? HEAD_MULT : 1));
@@ -1293,6 +1362,7 @@ function loop(time) {
   onDrone = droneTick(W, H);
   if (onDrone) cross.classList.add('locked');
   drawGun(W, H);
+  effects(W, H);
 
   if (tracers.length) {
     ctx.strokeStyle = target ? '#ff2a2a' : '#00e5ff';
