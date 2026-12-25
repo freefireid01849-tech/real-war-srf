@@ -193,7 +193,7 @@ const GUNS = {
 const MAX_HP = 500;
 const MIN_PLAYERS = 2, MAX_PLAYERS = 10;
 const MODEL_BASE = 'lite_mobilenet_v2';
-const MIN_SCORE = 0.5;
+const MIN_SCORE = 0.4;
 const CROSS_TOL = 14;
 const GRACE = 700;
 const HOLD_MS = 250, PHONE_HOLD_MS = 1500;
@@ -1050,7 +1050,7 @@ function showModes() {
 for (const [k, id] of [['red', 'mRed'], ['blue', 'mBlue'], ['person', 'mPerson']])
   document.getElementById(id).addEventListener('touchstart', e => { e.preventDefault(); modes[k] = !modes[k]; try { localStorage.setItem('modes', JSON.stringify(modes)); } catch (x) {} showModes(); }, { passive: false });
 // look at the chest area of a person and see whether it is mostly red or blue
-let bodyModel = null, centrePart = null;   // part under the crosshair: -1 = not on a body, 0-1 face, null = unknown
+let slowRuns = 0, bodyModel = null, centrePart = null;   // part under the crosshair: -1 = not on a body, 0-1 face, null = unknown
 // chest colour of a person: maroon (red switch) or brown / badami (blue switch)
 function shirtColour(box, parts) {
   const x0 = Math.max(0, Math.round(box[0])), y0 = Math.max(0, Math.round(box[1]));
@@ -1083,7 +1083,10 @@ async function readParts(preds) {
   const near = preds.some(p => p.class === 'person' && p.score >= MIN_SCORE && cx >= p.bbox[0] && cx <= p.bbox[0] + p.bbox[2] && cy >= p.bbox[1] && cy <= p.bbox[1] + p.bbox[3]);
   if (!bodyModel || !near) return null;
   try {
+    const began = performance.now();
     const seg = await bodyModel.segmentPersonParts(small, { internalResolution: 'low', segmentationThreshold: 0.5 });
+    slowRuns = performance.now() - began > 250 ? slowRuns + 1 : 0;
+    if (slowRuns >= 4) { bodyModel = null; document.getElementById('aiStatus').textContent = 'AI READY'; }
     centrePart = -1;
     for (const [dx, dy] of [[0, 0], [-5, 0], [5, 0], [0, -5], [0, 5], [0, 10], [-8, 8], [8, 8]]) {
       const part = seg.data[(Math.round(cy) + dy) * seg.width + Math.round(cx) + dx];
@@ -1151,7 +1154,8 @@ function checkPerson() {
   if (!best) return null;
   const bx = best.bbox[0], by = best.bbox[1], bw = best.bbox[2], bh = best.bbox[3];
   const headZone = cx >= bx + bw * 0.25 && cx <= bx + bw * 0.75 && cy >= by - bh * 0.03 && cy <= by + bh * 0.3;
-  if (centrePart === -1 && !headZone) return null;
+  const core = cx >= bx + bw * 0.22 && cx <= bx + bw * 0.78 && cy >= by && cy <= by + bh * 0.9;
+  if (centrePart === -1 && !headZone && !core) return null;
   const head = headZone || (centrePart !== null && centrePart >= 0 && centrePart < 2);
   return { head: head };
 }
